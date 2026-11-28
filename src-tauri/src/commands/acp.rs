@@ -12541,6 +12541,10 @@ pub(crate) async fn spawn_and_bind_conversation_selection(
     client_mode_id: Option<String>,
     client_config_values: BTreeMap<String, String>,
 ) -> Result<SpawnedConversationConnection, AcpError> {
+    if let Some(launch) = crate::acp::readonly_ask::prepare_resume(db, conversation_id, session_id.as_deref(), agent_type, &runtime_env).await? {
+        let connection_id = manager.spawn_readonly_ask(launch, owner_window_label, emitter).await?;
+        return Ok(SpawnedConversationConnection { connection_id, bound: Ok(()) });
+    }
     let selection = resolve_connect_selection(
         db,
         manager,
