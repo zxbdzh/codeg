@@ -9417,7 +9417,10 @@ fn reconcile_hermes_runtime_env_in(home: &Path) -> Result<(), AcpError> {
 
 fn agent_local_config_path(agent_type: AgentType) -> Option<PathBuf> {
     match agent_type {
-        AgentType::ClaudeCode => Some(home_dir_or_default().join(".claude").join("settings.json")),
+        // Claude 的设置与会话应从同一个配置目录读取，避免混入默认目录的模型配置。
+        AgentType::ClaudeCode => {
+            Some(crate::parsers::claude::resolve_claude_config_dir().join("settings.json"))
+        },
         AgentType::Gemini => Some(home_dir_or_default().join(".gemini").join("settings.json")),
         // Antigravity's ACP server keeps its own `settings.json` under
         // `<GEMINI_HOME>/antigravity-acp/` — a DIFFERENT file from Gemini
