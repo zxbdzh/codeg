@@ -364,3 +364,9 @@ temp-env = { version = "0.3", features = ["async_closure"] }
 tokio = { version = "1", features = ["test-util", "macros", "rt", "sync", "time"] }
 insta = { version = "1", features = ["json", "redactions"] }
 axum-test = { version = "17", features = ["ws"] }
+
+# Windows 链接器处理不了超过 4GB 的 rlib：codeg_lib 带完整调试信息时会到 6.5GB，
+# 表现为 LNK4003「无效的库格式」被忽略后的大量 LNK2019。只给本包降到行号级
+# 调试信息，依赖仍保持各自默认设置。
+[profile.dev.package.codeg]
+debug = 1
