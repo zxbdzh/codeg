@@ -135,7 +135,9 @@ impl Runtime {
     }
 }
 
-fn root_dir() -> PathBuf {
+/// 旁问正文（隔离 HOME 下的原生会话文件）所在目录；备份按这个入口登记，
+/// 避免运行时与归档各自推导出不同路径。
+pub(crate) fn root_dir() -> PathBuf {
     std::env::var_os("CODEG_DATA_DIR")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
