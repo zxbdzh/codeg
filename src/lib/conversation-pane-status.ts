@@ -1,4 +1,5 @@
 import type { ConnectionState } from "@/contexts/acp-connections-context"
+import { liveAsyncTasks } from "@/lib/async-tasks"
 import type {
   ConversationPane,
   ConversationPaneState,
@@ -46,7 +47,12 @@ export function connectionActivityKind(
     return "error"
   }
   if (connection.status === "prompting") return "running"
-  return manualStatus === "completed" ? "completed" : null
+  // 手工标记完成优先：用户说结束了，就不再按后台任务画成运行中。
+  if (manualStatus === "completed") return "completed"
+  // 回合结束（Claude 等代理等后台通知时会以 end_turn 收尾）不等于会话空闲：
+  // async 任务表是这类后台工作唯一的存活来源，还在跑就仍然显示运行中。
+  if (liveAsyncTasks(connection.asyncTasks).length > 0) return "running"
+  return null
 }
 
 export function summarizePaneActivity(

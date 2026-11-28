@@ -425,7 +425,10 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
   // 本地 pane 级等待：某个连接的确认/选择没处理完，会话不会自己往下走。
   // 它与 awaiting 可能是同一件事的不同来源，渲染时 awaiting 更具体、优先。
   const isWaiting = activity === "waiting"
-  const isRunning = status === "in_progress" && !isAwaiting
+  // 回合结束（pending_review）不代表会话停下：后台任务还在跑时，连接活动仍是
+  // running，这里也要继续显示运行中，避免看起来像已经完成。
+  const isRunning =
+    (status === "in_progress" || activity === "running") && !isAwaiting
   const isCancelled = status === "cancelled" && !isAwaiting
   const isPinned = conversation.pinned_at != null
   const isCompleted = status === "completed"

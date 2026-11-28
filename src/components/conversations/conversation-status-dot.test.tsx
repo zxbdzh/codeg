@@ -54,6 +54,14 @@ describe("ConversationStatusDot", () => {
     }
   )
 
+  it("keeps the running colour while background work outlives the turn", () => {
+    // 回合已经结束（状态落到待复查），但后台任务还在跑：圆点不能说“停了”。
+    const { container } = render(
+      <ConversationStatusDot status="pending_review" activity="running" />
+    )
+    expect(dotOf(container).className).toContain(STATUS_COLORS.in_progress)
+  })
+
   it("stays static and box-free, so absolute callers keep their own geometry", () => {
     const { container } = render(
       <ConversationStatusDot

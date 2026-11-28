@@ -381,6 +381,7 @@ export const TabItem = memo(function TabItem({
               </span>
             ) : (
               <ConversationStatusDot
+                activity={activity}
                 status={tab.status as ConversationStatus | undefined}
               />
             )}
