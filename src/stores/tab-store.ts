@@ -1400,6 +1400,47 @@ export function getRecentTabIdOrder(): readonly string[] {
   return recentTabIdOrderSnapshot
 }
 
+/** 有进行中活动的标签：回合未结束、消息队列非空、附件在传、历史消息在编辑。
+ *  这些状态只存在会话视图的组件里，卸载即丢，所以挂载淘汰必须绕开它们。
+ *  引用计数，允许多个来源同时 pin 同一个标签。 */
+const keepAlivePins = new Map<string, number>()
+/** 快照必须保持引用稳定，useSyncExternalStore 用它判断是否变化。 */
+let keepAlivePinSnapshot: ReadonlySet<string> = new Set()
+const keepAlivePinListeners = new Set<() => void>()
+
+function publishKeepAlivePins() {
+  const next = new Set(keepAlivePins.keys())
+  const unchanged =
+    next.size === keepAlivePinSnapshot.size &&
+    [...next].every((id) => keepAlivePinSnapshot.has(id))
+  if (unchanged) return
+  keepAlivePinSnapshot = next
+  for (const listener of keepAlivePinListeners) listener()
+}
+
+export function pinKeepAliveTab(tabId: string): void {
+  keepAlivePins.set(tabId, (keepAlivePins.get(tabId) ?? 0) + 1)
+  publishKeepAlivePins()
+}
+
+export function unpinKeepAliveTab(tabId: string): void {
+  const remaining = (keepAlivePins.get(tabId) ?? 0) - 1
+  if (remaining > 0) keepAlivePins.set(tabId, remaining)
+  else keepAlivePins.delete(tabId)
+  publishKeepAlivePins()
+}
+
+export function subscribeKeepAlivePins(listener: () => void): () => void {
+  keepAlivePinListeners.add(listener)
+  return () => {
+    keepAlivePinListeners.delete(listener)
+  }
+}
+
+export function getKeepAlivePinSnapshot(): ReadonlySet<string> {
+  return keepAlivePinSnapshot
+}
+
 function focusTab(tabId: string) {
   const panes = useTabStore.getState().paneState
   const owner = panes ? paneForTab(panes, tabId) : undefined
@@ -4193,4 +4234,14 @@ useAppWorkspaceStore.subscribe((next, previous) => {
       ? parentId
       : (fromTabs ?? next.folders[0]?.id ?? "global")
   folderTabs.activateScope(target)
+})
+
+// 所有把 activeTabId 设成新标签的路径（focusTab、新开固定标签、关闭后回退…）
+// 都汇到这里记历史，挂载淘汰才总能拿到最新切换顺序；否则新开标签会绕开
+// focusTab，刚离开的标签立刻被当成冷标签淘汰。
+useTabStore.subscribe((state, previous) => {
+  const nextActive = state.activeTabId
+  if (nextActive && nextActive !== previous.activeTabId) {
+    rememberActiveTab(nextActive)
+  }
 })

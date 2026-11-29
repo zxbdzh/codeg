@@ -56,9 +56,13 @@ import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { FolderTabsEmptyState } from "@/components/conversations/folder-tabs-empty-state"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import {
+  getKeepAlivePinSnapshot,
   getRecentTabIdOrder,
   groupOfTab,
+  pinKeepAliveTab,
+  subscribeKeepAlivePins,
   subscribeRecentTabIdOrder,
+  unpinKeepAliveTab,
   useVisibleConversationTabs,
   useVisibleConversationLayout,
   shellGroupOfTab,
@@ -67,6 +71,7 @@ import {
   trackConversationView,
 } from "@/stores/tab-store"
 import { computeRects, leafIds } from "@/lib/tab-group-layout"
+import { selectMountedTabIds } from "@/lib/tab-keep-alive"
 import { useTaskContext } from "@/contexts/task-context"
 import { cn, copyTextToClipboard, randomUUID } from "@/lib/utils"
 import { buildQuotedMarkdown } from "@/lib/message-quote"
@@ -782,6 +787,21 @@ const ConversationTabView = memo(function ConversationTabView({
   useEffect(() => {
     isViewerRef.current = conn.isViewer
   }, [conn.isViewer])
+  // 回合进行中 / 队列非空 / 正在编辑排队消息：这些状态只活在当前视图里。
+  // 被挂载淘汰掉就再也回不来——回复中排队的下一条不会自动发出，回合也收不了尾。
+  // 首问创建期间 syncState 先进入 awaiting_persist，同样被这条覆盖。
+  const keepAliveBusy =
+    connStatus === "prompting" ||
+    runtimeSyncState === "awaiting_persist" ||
+    msgQueue.length > 0 ||
+    mqEditingItemId != null
+  // 依赖用布尔值：队列每加一条都重跑 cleanup 会短暂解除 pin，让标签在两次
+  // publish 之间被淘汰。
+  useEffect(() => {
+    if (!keepAliveBusy) return
+    pinKeepAliveTab(tabId)
+    return () => unpinKeepAliveTab(tabId)
+  }, [tabId, keepAliveBusy])
   // The tab's connection is keyed by a stable tabId, but agent switching is
   // async — and for a not-installed target, connect()'s preflight throws BEFORE
   // it tears down the old connection. So `conn` can still describe the PREVIOUS
@@ -2571,6 +2591,7 @@ const ConversationTabView = memo(function ConversationTabView({
         <MessageListView
           conversationId={effectiveConversationId}
           imageRoot={workingDirForConnection ?? null}
+          keepAlivePinKey={tabId}
           agentType={selectedAgent}
           availableCommands={connectionCommands}
           connStatus={connStatus}
@@ -3080,27 +3101,63 @@ export function ConversationDetailPanel() {
   // 整页的样式重算与合成层重建，成本随挂载节点数增长。会话本身由后端保活，
   // 草稿持久化在 localStorage，切回时重新拉取即可恢复内容（滚动位置会重置）。
   const KEEP_ALIVE_TAB_LIMIT = 4
-  // 订阅最近激活顺序：切换标签后据此决定哪些后台标签继续挂载内容。
   const recentTabOrder = useSyncExternalStore(
     subscribeRecentTabIdOrder,
     getRecentTabIdOrder,
     getRecentTabIdOrder
   )
-  const mountedTabIds = useMemo(() => {
-    const set = new Set(visibleTabIds)
-    const limit = Math.max(KEEP_ALIVE_TAB_LIMIT, visibleTabIds.size)
-    const liveIds = new Set(tabs.map((tab) => tab.id))
-    // 先按最近激活顺序补齐，再按标签顺序兜底（首屏还没有切换历史时补到上限）
-    for (const id of recentTabOrder) {
-      if (set.size >= limit) break
-      if (liveIds.has(id)) set.add(id)
-    }
-    for (const tab of tabs) {
-      if (set.size >= limit) break
-      set.add(tab.id)
-    }
-    return set
-  }, [visibleTabIds, recentTabOrder, tabs])
+  // 有进行中活动的标签（回复中、队列非空、上传中、编辑中）由各自视图 pin 住，
+  // 卸载会丢组件内状态，所以淘汰必须绕开。
+  const pinnedTabIds = useSyncExternalStore(
+    subscribeKeepAlivePins,
+    getKeepAlivePinSnapshot,
+    getKeepAlivePinSnapshot
+  )
+  // 只保留屏上标签 + 最近激活的几个：屏上标签（当前/平铺组全部成员/普通组
+  // 选中项）永不上限，否则拆屏时会卸载正在显示的内容。
+  const mountedTabIds = useMemo(
+    () =>
+      selectMountedTabIds({
+        tabIds: tabs.map((tab) => tab.id),
+        visibleTabIds,
+        activeTabId,
+        groupOfTab: (id) => groupOfTab(groupOf, groupLayout, id),
+        groupSelection,
+        // 与 renderGroupShell 的 canTileG 保持一致：移动端、灵动岛聚焦、
+        // 单标签组都不真正平铺，此时只有选中项在屏上。
+        canTileGroup: (groupId) => {
+          if (isMobile) return false
+          if (focusedTabPane === "conversation" && focusedTabId != null) {
+            return false
+          }
+          if (!tileByGroup[groupId]) return false
+          let visibleMembers = 0
+          for (const id of visibleTabIds) {
+            if (groupOfTab(groupOf, groupLayout, id) === groupId) {
+              visibleMembers += 1
+            }
+          }
+          return visibleMembers > 1
+        },
+        recentTabOrder,
+        pinnedTabIds,
+        limit: KEEP_ALIVE_TAB_LIMIT,
+      }),
+    [
+      tabs,
+      visibleTabIds,
+      activeTabId,
+      groupOf,
+      groupLayout,
+      groupSelection,
+      tileByGroup,
+      recentTabOrder,
+      pinnedTabIds,
+      isMobile,
+      focusedTabId,
+      focusedTabPane,
+    ]
+  )
 
   const {
     openNewConversationTab,
@@ -3590,11 +3647,11 @@ export function ConversationDetailPanel() {
             body — so without this it went on painting over whichever tab the
             user switched to. The flag is additive, so a visible tab inside a
             covered workspace stays hidden. */}
-        {mounted && (
+        {mounted ? (
           <OverlayHostHiddenProvider hidden={!visible}>
             {view}
           </OverlayHostHiddenProvider>
-        )}
+        ) : null}
       </div>
     )
   }
