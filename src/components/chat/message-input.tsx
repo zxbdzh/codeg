@@ -115,10 +115,7 @@ import {
   serializeDocToText,
 } from "@/components/chat/composer/to-prompt-blocks"
 import { textToInlineContent } from "@/components/chat/composer/plain-text-content"
-import {
-  isEmbeddedReferenceUri,
-  stripEmbeddedReferences,
-} from "@/components/chat/composer/reference-uri"
+import { isEmbeddedReferenceUri } from "@/components/chat/composer/reference-uri"
 import {
   applyExpertReference,
   blankLineAfter,
