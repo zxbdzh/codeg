@@ -4,7 +4,15 @@ import {
   shouldSeedConversation,
   useFolderTabsStore,
 } from "@/stores/folder-tabs-store"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import {
   AlertCircle,
   Check,
@@ -48,7 +56,9 @@ import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { FolderTabsEmptyState } from "@/components/conversations/folder-tabs-empty-state"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import {
+  getRecentTabIdOrder,
   groupOfTab,
+  subscribeRecentTabIdOrder,
   useVisibleConversationTabs,
   useVisibleConversationLayout,
   shellGroupOfTab,
@@ -3064,6 +3074,34 @@ export function ConversationDetailPanel() {
   // Narrow: only the drop-TARGET group id (for the shell highlight ring) — the
   // per-frame x/y writes during a drag never re-render the panel.
   const dragOverGroupId = useTabStore((s) => s.tabDrag?.overGroupId ?? null)
+
+  // 后台标签超过这个数量就卸载其内容（但保留 wrapper）。实测：挂 5 个标签时
+  // 切换首帧 71ms，只挂 2 个时 16ms——后台标签只是 `visibility: hidden`，仍参与
+  // 整页的样式重算与合成层重建，成本随挂载节点数增长。会话本身由后端保活，
+  // 草稿持久化在 localStorage，切回时重新拉取即可恢复内容（滚动位置会重置）。
+  const KEEP_ALIVE_TAB_LIMIT = 4
+  // 订阅最近激活顺序：切换标签后据此决定哪些后台标签继续挂载内容。
+  const recentTabOrder = useSyncExternalStore(
+    subscribeRecentTabIdOrder,
+    getRecentTabIdOrder,
+    getRecentTabIdOrder
+  )
+  const mountedTabIds = useMemo(() => {
+    const set = new Set(visibleTabIds)
+    const limit = Math.max(KEEP_ALIVE_TAB_LIMIT, visibleTabIds.size)
+    const liveIds = new Set(tabs.map((tab) => tab.id))
+    // 先按最近激活顺序补齐，再按标签顺序兜底（首屏还没有切换历史时补到上限）
+    for (const id of recentTabOrder) {
+      if (set.size >= limit) break
+      if (liveIds.has(id)) set.add(id)
+    }
+    for (const tab of tabs) {
+      if (set.size >= limit) break
+      set.add(tab.id)
+    }
+    return set
+  }, [visibleTabIds, recentTabOrder, tabs])
+
   const {
     openNewConversationTab,
     closeTab,
@@ -3493,6 +3531,8 @@ export function ConversationDetailPanel() {
       inScope &&
       (isMobile ? active : canTileG || tab.id === groupSelection[rawGroupId])
     const folderPath = allFolders.find((f) => f.id === tab.folderId)?.path
+    // 超出 keep-alive 上限的后台标签不挂载内容，见 KEEP_ALIVE_TAB_LIMIT。
+    const mounted = mountedTabIds.has(tab.id)
     const view = (
       <ConversationTabView
         tabId={tab.id}
@@ -3520,6 +3560,8 @@ export function ConversationDetailPanel() {
         // scrollbar (a tile clips its content), so TileScrollContainer skips
         // the layout read its observer would otherwise force per mutation.
         data-tile-scroll-item=""
+        // 供调试/验收观察 keep-alive 是否真的在卸载（不改渲染行为）
+        data-tab-mounted={mounted ? "true" : "false"}
         style={canTileG ? { order: indexInGroup } : undefined}
         className={cn(
           !inScope
@@ -3548,9 +3590,11 @@ export function ConversationDetailPanel() {
             body — so without this it went on painting over whichever tab the
             user switched to. The flag is additive, so a visible tab inside a
             covered workspace stays hidden. */}
-        <OverlayHostHiddenProvider hidden={!visible}>
-          {view}
-        </OverlayHostHiddenProvider>
+        {mounted && (
+          <OverlayHostHiddenProvider hidden={!visible}>
+            {view}
+          </OverlayHostHiddenProvider>
+        )}
       </div>
     )
   }

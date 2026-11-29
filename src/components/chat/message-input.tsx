@@ -633,6 +633,21 @@ export function MessageInput({
     return () => window.removeEventListener("pagehide", persistBeforeLeaving)
   }, [flushDraftSave])
 
+  // 标签因 keep-alive 上限被卸载时不会触发 pagehide，必须在这里把防抖中的
+  // 草稿补写出去，否则切走后 300ms 内的输入会随面板一起消失。用 ref 取最新
+  // 的 flushDraftSave，避免它每次重建都触发一次落盘。
+  const flushDraftSaveRef = useRef(flushDraftSave)
+  useEffect(() => {
+    flushDraftSaveRef.current = flushDraftSave
+  }, [flushDraftSave])
+  useEffect(
+    () => () => {
+      flushDraftSaveRef.current()
+      flushMessageInputDrafts()
+    },
+    []
+  )
+
   useEffect(() => {
     if (hydratedRef.current) scheduleDraftSave()
   }, [attachments, scheduleDraftSave])

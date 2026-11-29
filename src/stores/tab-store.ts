@@ -1368,6 +1368,38 @@ function applyGroupInvariants() {
 /** Focus a tab and realign the per-group selection with it. The shared path
  *  for every activeTabId-only write (rawTabs writes get the same invariant
  *  pass via `recomputeTabs`). */
+/** 最近激活的标签顺序（最新的在前）。只用来决定哪些后台标签保持挂载：
+ *  后台标签是 `visibility: hidden`，节点累积会拖慢每次切换，所以会话面板
+ *  只保留最近几个的 DOM。不持久化，刷新后从空开始。 */
+const recentTabIdOrder: string[] = []
+const RECENT_TAB_ORDER_LIMIT = 32
+/** 快照必须保持引用稳定，useSyncExternalStore 用它判断是否变化。 */
+let recentTabIdOrderSnapshot: readonly string[] = []
+const recentTabIdOrderListeners = new Set<() => void>()
+
+function rememberActiveTab(tabId: string) {
+  if (recentTabIdOrder[0] === tabId) return
+  const i = recentTabIdOrder.indexOf(tabId)
+  if (i >= 0) recentTabIdOrder.splice(i, 1)
+  recentTabIdOrder.unshift(tabId)
+  if (recentTabIdOrder.length > RECENT_TAB_ORDER_LIMIT) {
+    recentTabIdOrder.length = RECENT_TAB_ORDER_LIMIT
+  }
+  recentTabIdOrderSnapshot = [...recentTabIdOrder]
+  for (const listener of recentTabIdOrderListeners) listener()
+}
+
+export function subscribeRecentTabIdOrder(listener: () => void): () => void {
+  recentTabIdOrderListeners.add(listener)
+  return () => {
+    recentTabIdOrderListeners.delete(listener)
+  }
+}
+
+export function getRecentTabIdOrder(): readonly string[] {
+  return recentTabIdOrderSnapshot
+}
+
 function focusTab(tabId: string) {
   const panes = useTabStore.getState().paneState
   const owner = panes ? paneForTab(panes, tabId) : undefined
@@ -1377,6 +1409,7 @@ function focusTab(tabId: string) {
   if (useTabStore.getState().activeTabId !== tabId) {
     useTabStore.setState({ activeTabId: tabId })
   }
+  rememberActiveTab(tabId)
   applyGroupInvariants()
 }
 
