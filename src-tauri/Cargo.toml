@@ -1,6 +1,6 @@
 [package]
 name = "codeg"
-version = "0.49.0-local.1"
+version = "0.50.2-local.1"
 description = "Agent Code Generation App"
 authors = ["feitao"]
 edition = "2021"
@@ -70,19 +70,9 @@ cli-bin = ["dep:clap"]
 # build` would compile — with them, WebKit and all — would replace it in the
 # bundle.
 mcp-bin = []
-# Built-in browser. `browser-child` compiles the embedded surface: a wry child
-# webview created directly through tauri-runtime-wry's re-exported `wry`
-# (`WebViewBuilder::build_as_child`), which is exactly how tauri-runtime-wry
-# builds its own child webviews. Going through wry instead of tauri's
-# `Window::add_child` keeps the workspace window a plain `WebviewWindow` in
-# tauri's eyes — with a tauri child attached, `is_webview_window()` turns
-# false, `get_webview_window("main")` returns None and every command taking a
-# `tauri::WebviewWindow` argument fails — and it needs no `unstable` feature.
-# Linux builds into a GTK Fixed overlay instead of build_as_child, supporting
-# both X11 and Wayland while preserving the workspace's WebviewWindow identity.
+# Native local HTML preview on macOS and Windows. Use wry directly so adding a
+# child keeps the workspace window a Tauri WebviewWindow.
 browser-child = ["dep:tauri-runtime-wry", "dep:webview2-com", "dep:windows"]
-# Dev-only puppet driven by a JSON control file (see src/browser/smoke.rs).
-browser-smoke = []
 
 [[bin]]
 name = "codeg"
@@ -317,7 +307,7 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Threading", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_StationsAndDesktops", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Console", "Win32_System_Registry", "Win32_System_Power"] }
+windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Threading", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Ole", "Win32_System_StationsAndDesktops", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Console", "Win32_System_Registry", "Win32_System_Power"] }
 junction = "1"
 # Built-in browser Windows shim (isolated world over CDP, world-scoped eval,
 # snapshots, find, history, the sign-in identity, the subframe fence, and the
@@ -364,3 +354,9 @@ temp-env = { version = "0.3", features = ["async_closure"] }
 tokio = { version = "1", features = ["test-util", "macros", "rt", "sync", "time"] }
 insta = { version = "1", features = ["json", "redactions"] }
 axum-test = { version = "17", features = ["ws"] }
+
+# Windows 链接器处理不了超过 4GB 的 rlib：codeg_lib 带完整调试信息时会到 6.5GB，
+# 表现为 LNK4003「无效的库格式」被忽略后的大量 LNK2019。只给本包降到行号级
+# 调试信息，依赖仍保持各自默认设置。
+[profile.dev.package.codeg]
+debug = 1

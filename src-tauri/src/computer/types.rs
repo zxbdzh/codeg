@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::browser::agent::GrantLevel;
+pub use crate::computer::agent::GrantLevel;
 
 fn not_shared(level: &GrantLevel) -> bool {
     *level == GrantLevel::None

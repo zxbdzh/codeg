@@ -85,10 +85,7 @@ export function MarkdownLink({
     (event: MouseEvent<HTMLButtonElement>) => {
       if (!href) return
       event.preventDefault()
-      // The gesture's modifier rides along: ⌘/Ctrl-click opens a web link
-      // "the other way" (system browser instead of the built-in one, or vice
-      // versa) — see `resolveLinkAction`.
-      openLinkWithSafety(href, linkSafety, () => setModalOpen(true), event)
+      openLinkWithSafety(href, linkSafety, () => setModalOpen(true))
     },
     [href, linkSafety]
   )
@@ -236,33 +233,14 @@ export function MarkdownLink({
     </button>
   )
 
-  // A web link gets an explicit-choice menu: built-in browser, system
-  // browser, copy. Explicit choices bypass the per-source preference (but not
-  // the terminal rules — a blocked host stays blocked).
+  // Keep copy available from a link menu; opening always uses the system browser.
   return (
     <>
       {kind === "web" ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>{button}</ContextMenuTrigger>
           <ContextMenuContent>
-            <ContextMenuItem
-              onSelect={() =>
-                openUrlTarget(href, {
-                  source: "transcript",
-                  forceTarget: "builtin",
-                })
-              }
-            >
-              {tLink("openBuiltin")}
-            </ContextMenuItem>
-            <ContextMenuItem
-              onSelect={() =>
-                openUrlTarget(href, {
-                  source: "transcript",
-                  forceTarget: "system",
-                })
-              }
-            >
+            <ContextMenuItem onSelect={() => openUrlTarget(href)}>
               {tLink("openSystem")}
             </ContextMenuItem>
             <ContextMenuItem onSelect={() => void copyTextToClipboard(href)}>

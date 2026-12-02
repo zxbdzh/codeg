@@ -201,7 +201,8 @@ export interface ComposerHistoryHandle {
 
 interface MessageInputProps {
   historyHandleRef?: React.Ref<ComposerHistoryHandle>
-  onSend: (draft: PromptDraft, modeId?: string | null) => void
+  /** 返回 false 可在草稿尚未安全保存时阻止清空，其余返回值保持原有发送行为。 */
+  onSend: (draft: PromptDraft, modeId?: string | null) => unknown
   placeholder?: string
   defaultPath?: string
   disabled?: boolean
@@ -583,18 +584,32 @@ export function MessageInput({
   const draftAttachmentsRef = useRef(attachments)
   // eslint-disable-next-line react-hooks/refs -- 每次渲染同步最新附件，供事件回调里的 writeDraftNow 立即读取
   draftAttachmentsRef.current = attachments
+  // 最近一次编辑后的文档快照。React 卸载时先清空 useImperativeHandle 的 ref，
+  // 再跑本组件的 effect cleanup，此时 editorRef.current 已是 null——靠这份快照
+  // 才能把 300ms 防抖窗口内的输入落盘，否则切走即丢。
+  const latestDraftDocRef = useRef<{
+    json: JSONContent
+    empty: boolean
+  } | null>(null)
   /** Persist (or clear) the draft from the document as it stands right now. */
   const writeDraftNow = useCallback(() => {
     const ed = editorRef.current
-    if (!ed || !effectiveDraftStorageKey) return
+    const doc = ed
+      ? { json: ed.getJSON(), empty: ed.isEmpty() }
+      : latestDraftDocRef.current
+    if (!effectiveDraftStorageKey) return
     const currentAttachments = draftAttachmentsRef.current
-    if (ed.isEmpty() && currentAttachments.length === 0) {
+    if ((doc?.empty ?? true) && currentAttachments.length === 0) {
       clearMessageInputDraftV2(effectiveDraftStorageKey)
     } else {
-      saveMessageInputDraftV2(effectiveDraftStorageKey, ed.getJSON(), {
-        attachments: currentAttachments,
-        embeddedPayloads: Object.fromEntries(embeddedPayloadsRef.current),
-      })
+      saveMessageInputDraftV2(
+        effectiveDraftStorageKey,
+        doc?.json ?? { type: "doc", content: [{ type: "paragraph" }] },
+        {
+          attachments: currentAttachments,
+          embeddedPayloads: Object.fromEntries(embeddedPayloadsRef.current),
+        }
+      )
     }
   }, [effectiveDraftStorageKey, embeddedPayloadsRef])
   const scheduleDraftSave = useCallback(() => {
@@ -631,6 +646,21 @@ export function MessageInput({
     window.addEventListener("pagehide", persistBeforeLeaving)
     return () => window.removeEventListener("pagehide", persistBeforeLeaving)
   }, [flushDraftSave])
+
+  // 标签因 keep-alive 上限被卸载时不会触发 pagehide，必须在这里把防抖中的
+  // 草稿补写出去，否则切走后 300ms 内的输入会随面板一起消失。用 ref 取最新
+  // 的 flushDraftSave，避免它每次重建都触发一次落盘。
+  const flushDraftSaveRef = useRef(flushDraftSave)
+  useEffect(() => {
+    flushDraftSaveRef.current = flushDraftSave
+  }, [flushDraftSave])
+  useEffect(
+    () => () => {
+      flushDraftSaveRef.current()
+      flushMessageInputDrafts()
+    },
+    []
+  )
 
   useEffect(() => {
     if (hydratedRef.current) scheduleDraftSave()
@@ -924,6 +954,10 @@ export function MessageInput({
   }, [skillPrefix, expertInvocation, composerReady])
 
   const handleComposerChange = useCallback(() => {
+    // 先快照：卸载时 editorRef 可能已被清空，writeDraftNow 靠这份快照兜底。
+    const ed = editorRef.current
+    if (ed)
+      latestDraftDocRef.current = { json: ed.getJSON(), empty: ed.isEmpty() }
     // The history's own writes are not edits. They must not end navigation, and
     // they must not be saved as the draft: overwriting the stored draft with a
     // recalled prompt would lose what the user had typed if they closed the tab
@@ -1873,7 +1907,8 @@ export function MessageInput({
       return
     }
 
-    onSend(draft, showModeSelector ? effectiveModeId : null)
+    if (onSend(draft, showModeSelector ? effectiveModeId : null) === false)
+      return
     if (effectiveDraftStorageKey) {
       clearMessageInputDraftV2(effectiveDraftStorageKey)
     }

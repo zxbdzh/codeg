@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*.*.*"
+      # 本地测试版本由 local-release.yml 单独发布，避免与正式 Release 工作流竞争。
+      - "!v*-local.*"
 
 env:
   RUST_BACKTRACE: short

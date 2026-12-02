@@ -863,16 +863,20 @@ describe("the UI tab", () => {
   })
 
   it("previews the skill the agents get", async () => {
+    // 先加载真实 Markdown 模块，让断言等待内容显示，而不是等待首次编译。
+    await import("../skills/skill-markdown-body")
     setup()
     render(<Page />)
     await chooseTab("UI")
     await userEvent.click(
       await screen.findByRole("button", { name: tUi.skillName })
     )
+    await waitFor(() =>
+      expect(callsOf("generative_ui_read_content")).toHaveLength(1)
+    )
     expect(await screen.findByText("Show it as UI")).toBeInTheDocument()
-    expect(callsOf("generative_ui_read_content")).toHaveLength(1)
     // Read only here; copied to be changed.
     expect(screen.getByRole("button", { name: m.copyAsCustom })).toBeTruthy()
     expect(screen.getByText(`${STORE}/ui-render`)).toBeTruthy()
-  })
+  }, 30_000)
 })

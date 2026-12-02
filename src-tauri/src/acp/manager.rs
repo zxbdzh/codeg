@@ -814,6 +814,34 @@ impl ConnectionManager {
         self.delegation_injection.get().cloned()
     }
 
+    /// [`Self::cancel`] for an explicit stop of the work a connection does:
+    /// stops its turn AND every delegated child it runs, the connection itself
+    /// staying up. A plain turn cancel leaves the children running (they are
+    /// background work — see `DelegationBroker::detach_parent_turn`); a
+    /// disconnect cascades by itself.
+    ///
+    /// Queues [`ConnectionCommand::StopWork`], whose handler in the connection
+    /// loop cascades when it runs — reaching a child the stopped turn started
+    /// while the stop waited in the queue — and cancels the children running
+    /// now right away as well (a loop held up on the agent may not read the
+    /// stop for a while).
+    ///
+    /// The right-away sweep goes BEFORE the stop is queued: once queued, the
+    /// loop can handle it, finish the turn and take the next prompt while
+    /// `send_cancel` still awaits the row update — a sweep after it, keyed by
+    /// the connection alone, would then stop that next turn's children.
+    pub async fn cancel_with_delegated_children(
+        &self,
+        db: &DatabaseConnection,
+        conn_id: &str,
+    ) -> Result<(), AcpError> {
+        if let Some(injection) = self.delegation_injection.get() {
+            injection.broker.cancel_children_of_parent(conn_id).await;
+        }
+        self.send_cancel(db, conn_id, ConnectionCommand::StopWork)
+            .await
+    }
+
     /// Returns the shared terminal-shell setting consumed by ACP terminal
     /// runtimes. Keeping the handle shared makes saves apply immediately to
     /// connections that are already running.
@@ -1082,6 +1110,11 @@ impl ConnectionManager {
         // spawning a fresh process — this is what makes a browser refresh
         // mid-turn re-attach to the existing live state rather than orphan it.
         let working_dir_path = working_dir.as_ref().map(PathBuf::from);
+        if let Some(db) = self.selection.db() {
+            if crate::acp::readonly_ask::rejects_legacy(db, None, session_id.as_deref()).await? {
+                return Err(AcpError::protocol("Read-only side questions are no longer supported"));
+            }
+        }
 
         // Acquire a per-(agent, working_dir, session_id) async mutex so two
         // concurrent connects for the same logical session can't both miss
@@ -1523,11 +1556,28 @@ impl ConnectionManager {
         Ok(conn.prompt_lock.clone())
     }
 
+    async fn ensure_writable_connection(&self, conn_id: &str) -> Result<(), AcpError> {
+        let state = self
+            .get_state(conn_id)
+            .await
+            .ok_or_else(|| AcpError::ConnectionNotFound(conn_id.into()))?;
+        let row_id = state.read().await.conversation_id;
+        if let Some(db) = self.selection.db() {
+            if crate::acp::readonly_ask::rejects_legacy(db, row_id, None).await? {
+                return Err(AcpError::protocol(
+                    "Read-only side questions are no longer supported",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub async fn send_prompt(
         &self,
         conn_id: &str,
         blocks: Vec<PromptInputBlock>,
     ) -> Result<(), AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let prompt_lock = self.clone_prompt_lock(conn_id).await?;
         let _guard = prompt_lock.lock_owned().await;
         self.send_prompt_inner(conn_id, blocks, None, Vec::new(), None, None, None)
@@ -1804,6 +1854,13 @@ impl ConnectionManager {
                 launch_dir,
             )
         };
+
+        let row_id = bound_conversation_id.or(conversation_id);
+        if let Some(id) = row_id {
+            if crate::acp::readonly_ask::rejects_legacy(&db.conn, Some(id), None).await? {
+                return Err(AcpError::protocol("Read-only side questions are no longer supported"));
+            }
+        }
 
         // Reject a concurrent prompt while a turn is already in flight, BEFORE
         // any side effects (row creation, InProgress emit, user-message
@@ -2360,6 +2417,7 @@ impl ConnectionManager {
     }
 
     pub async fn set_mode(&self, conn_id: &str, mode_id: String) -> Result<(), AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let cmd_tx = {
             let connections = self.connections.lock().await;
             let conn = connections
@@ -2386,6 +2444,7 @@ impl ConnectionManager {
         conn_id: &str,
         mode_id: String,
     ) -> Result<SetterOutcome, AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.cmd_sender(conn_id)
             .await?
@@ -2404,6 +2463,7 @@ impl ConnectionManager {
         config_id: String,
         value_id: String,
     ) -> Result<(), AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let cmd_tx = {
             let connections = self.connections.lock().await;
             let conn = connections
@@ -2429,6 +2489,7 @@ impl ConnectionManager {
         config_id: String,
         value_id: String,
     ) -> Result<SetterOutcome, AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.cmd_sender(conn_id)
             .await?
@@ -2515,6 +2576,7 @@ impl ConnectionManager {
         conn_id: &str,
         action: GoalControlAction,
     ) -> Result<(), AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let (cmd_tx, agent_type, state_arc) = {
             let connections = self.connections.lock().await;
             let conn = connections
@@ -2642,6 +2704,7 @@ impl ConnectionManager {
         target: &crate::acp::rewind::RewindTarget,
         hold_token: &str,
     ) -> Result<crate::acp::rewind::RewindOutcome, AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let cmd_tx = {
             let connections = self.connections.lock().await;
             connections
@@ -2710,6 +2773,19 @@ impl ConnectionManager {
     }
 
     pub async fn cancel(&self, db: &DatabaseConnection, conn_id: &str) -> Result<(), AcpError> {
+        self.send_cancel(db, conn_id, ConnectionCommand::Cancel)
+            .await
+    }
+
+    /// Queue `command` — [`ConnectionCommand::Cancel`] or
+    /// [`ConnectionCommand::StopWork`] — and settle the row the way a cancel
+    /// does.
+    async fn send_cancel(
+        &self,
+        db: &DatabaseConnection,
+        conn_id: &str,
+        command: ConnectionCommand,
+    ) -> Result<(), AcpError> {
         let (cmd_tx, state_arc, emitter) = {
             let connections = self.connections.lock().await;
             let conn = connections
@@ -2722,7 +2798,7 @@ impl ConnectionManager {
             )
         };
         cmd_tx
-            .send(ConnectionCommand::Cancel)
+            .send(command)
             .await
             .map_err(|_| AcpError::ProcessExited)?;
 
@@ -2832,6 +2908,7 @@ impl ConnectionManager {
         // Resolved to an agent-specific `ForkPoint` below.
         fork_from_turn_id: Option<String>,
     ) -> Result<ForkResultInfo, AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let (state_arc, cmd_tx, emitter) = {
             let connections = self.connections.lock().await;
             let conn = connections
@@ -2867,6 +2944,15 @@ impl ConnectionManager {
         // below then rejects, unchanged).
         if state_arc.read().await.conversation_id.is_none() {
             if let (Some(cid), Some(fid)) = (link_conversation_id, link_folder_id) {
+                // 普通分叉会改写会话绑定，不能把调用者传入的旁问行当作分叉目标。
+                if conversation::Entity::find_by_id(cid)
+                    .one(&db.conn)
+                    .await
+                    .map_err(|err| AcpError::protocol(err.to_string()))?
+                    .is_some_and(|row| row.readonly_ask_policy.is_some())
+                {
+                    return Err(AcpError::protocol("Cannot fork a read-only side question"));
+                }
                 self.selection
                     .take_authority_on_link(conn_id, &state_arc, cid)
                     .await;
@@ -3323,6 +3409,8 @@ impl ConnectionManager {
                         bot_uid: Set(None),
                         source: Set(source),
                         selector_state: Set(inherited_selection.clone()),
+                        readonly_ask_policy: NotSet,
+                        readonly_ask_request_id: NotSet,
                     };
                     let inserted = sibling.insert(txn).await?;
                     // The sibling keeps the pre-fork history under the
@@ -3994,10 +4082,12 @@ impl ConnectionManager {
 
         let mut result = Vec::with_capacity(entries.len());
         for (id, agent_type, state) in entries {
+            let state = state.read().await;
             result.push(ConnectionInfo {
                 id,
                 agent_type,
-                status: state.read().await.status.clone(),
+                status: state.status.clone(),
+                conversation_id: state.conversation_id,
             });
         }
         result
@@ -4164,6 +4254,13 @@ impl ConnectionManager {
             .get_state_and_emitter(conn_id)
             .await
             .ok_or_else(|| AcpError::ConnectionNotFound(conn_id.into()))?;
+        if let Some(db) = self.selection.db() {
+            let row = conversation::Entity::find_by_id(row_id).one(db).await
+                .map_err(|err| AcpError::protocol(err.to_string()))?;
+            if row.is_some_and(|row| row.readonly_ask_policy.is_some()) {
+                return Err(AcpError::protocol("Read-only side question selectors are frozen"));
+            }
+        }
         self.selection
             .bind(conn_id, &state, &emitter, row_id, stored_composer_mode_id)
             .await
@@ -4177,6 +4274,7 @@ impl ConnectionManager {
         mode_id: Option<String>,
         initial: bool,
     ) -> Result<bool, AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let (state, emitter) = self
             .get_state_and_emitter(conn_id)
             .await
@@ -4302,6 +4400,7 @@ impl ConnectionManager {
         blocks: Option<Vec<PromptInputBlock>>,
         expect_turns_completed: Option<u64>,
     ) -> Result<FeedbackItem, AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
         let trimmed = text.trim();
         if trimmed.is_empty() {
             return Err(AcpError::InvalidFeedback("empty note".into()));

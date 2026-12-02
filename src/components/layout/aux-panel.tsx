@@ -79,18 +79,17 @@ const FOLDER_TAB_LABEL_KEY: Record<
   git_log: "commits",
 }
 
-/** What the tab switchers list while the folder tabs are hidden. */
-const SESSION_DETAILS_ONLY: AuxTabOrder = ["session_details"]
+const SESSION_TABS: AuxTabOrder = ["session_details"]
 
 /**
  * Decide which aux-panel tabs are available and which to actually show.
  *
  * The folder-scoped tabs (files/changes/commits, and the project's automations,
  * tasks, issues and pull requests) only make sense with a real folder
- * workspace open, so chat sessions and the folderless state collapse to just
- * the Session Details tab. `effectiveTab` keeps the rendered selection
- * valid even when the stored `activeTab` is a now-hidden folder tab, avoiding a
- * one-frame flash before the reconciling effect corrects the stored value.
+ * workspace open. Chat sessions and the folderless state keep Session Details.
+ * `effectiveTab` keeps the rendered selection valid even when the stored
+ * `activeTab` is a now-hidden folder tab, avoiding a one-frame flash before the
+ * reconciling effect corrects the stored value.
  */
 export function resolveAuxTabView(
   activeTab: AuxPanelTab,
@@ -147,7 +146,7 @@ export function AuxPanel() {
   // chat session), so other consumers of `activeTab` stay in sync with what's
   // shown. Done in an effect — never a render-time setState on the provider.
   useEffect(() => {
-    if (!showFolderTabs && activeTab !== "session_details") {
+    if (!showFolderTabs && !SESSION_TABS.includes(activeTab)) {
       setActiveTab("session_details")
     }
   }, [showFolderTabs, activeTab, setActiveTab])
@@ -194,7 +193,7 @@ export function AuxPanel() {
     [t, tDetails, tAutomations, tTasks, tForge, forgeProvider]
   )
 
-  const shownTabs = showFolderTabs ? tabOrder : SESSION_DETAILS_ONLY
+  const shownTabs = showFolderTabs ? tabOrder : SESSION_TABS
 
   if (!isOpen) return null
 
@@ -337,7 +336,7 @@ export function AuxPanel() {
               <div className="flex min-w-0 flex-1 flex-col">{panels}</div>
               <AuxPanelTabRail
                 tabs={shownTabs}
-                visible={showFolderTabs}
+                visible={shownTabs.length > 1}
                 icons={TAB_ICONS}
                 labelOf={tabLabel}
                 activeTab={effectiveTab}

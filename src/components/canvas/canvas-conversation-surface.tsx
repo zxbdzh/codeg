@@ -134,8 +134,12 @@ interface CanvasConversationSurfaceProps {
    * back into the composer because the connection failed). MUST stay the same
    * object until then.
    */
-  initialSend?: { draft: PromptDraft; modeId: string | null } | null
-  onInitialSendConsumed?: () => void
+  initialSend?: {
+    draft: PromptDraft
+    modeId: string | null
+    token?: string
+  } | null
+  onInitialSendConsumed?: (token?: string) => void
   /**
    * True while the first send is minting the conversation row. The draft card
    * hides its discard button for that window — the row and the prompt are
@@ -319,6 +323,7 @@ export function CanvasConversationSurface({
   // Sends handed back to the composer, which cleared itself as each went out
   // (see the bounce handler in `handleSend`). Oldest first, offered one at a
   // time: a second can bounce before the composer has taken the first.
+  const draftStorageKey = `canvas-draft:${contextKey}`
   const [composerHandBacks, setComposerHandBacks] = useState<
     ComposerInjectContent[]
   >([])
@@ -423,6 +428,7 @@ export function CanvasConversationSurface({
 
   const {
     conn,
+    autoConnectError,
     modeLoading,
     configOptionsLoading,
     selectorsLoading,
@@ -437,6 +443,7 @@ export function CanvasConversationSurface({
     // Without a cwd there is nothing to connect to yet (a chat draft before its
     // scratch dir lands); auto-connect would fire with an undefined dir.
     isActive: isActive && workingDir != null && !awaitingHistoricalSessionId,
+    autoConnect: isActive && workingDir != null && !awaitingHistoricalSessionId,
     // The historical-session wait is a WAIT, not idleness — surface it so the
     // card's composer shows selector placeholders instead of a bare row (the
     // cwd wait has nothing to report: a dormant draft card isn't opening).
@@ -707,12 +714,14 @@ export function CanvasConversationSurface({
       // `prompting` still on the way. Rolling the message back used to be all
       // that happened, and the composer had cleared itself when it went out, so
       // it was simply gone, with no notice either. Hand it back instead.
-      const onTurnInProgress = () => {
-        onSendFailed()
+      const handBack = () =>
         setComposerHandBacks((pending) => [
           ...pending,
           { handBack: draft.blocks },
         ])
+      const onTurnInProgress = () => {
+        onSendFailed()
+        handBack()
         notify({
           level: "info",
           key: `held-while-responding:${contextKey}`,
@@ -722,12 +731,13 @@ export function CanvasConversationSurface({
 
       const persistedId = dbConversationIdRef.current
       if (persistedId) {
-        lifecycleSend(draft, selectedModeIdArg, {
+        void lifecycleSend(draft, selectedModeIdArg, {
           folderId: boundFolderId ?? undefined,
           conversationId: persistedId,
           clientMessageId: optimisticTurn.id,
           onTurnInProgress,
           onSendFailed,
+          onNotSent: onSendFailed,
         })
         return
       }
@@ -982,8 +992,7 @@ export function CanvasConversationSurface({
   // settling onto either would take the message to the wrong place. A
   // connection that fails instead hands the message back to the composer, so
   // it is never silently lost.
-  const initialSendRef = useRef(initialSend)
-  const initialSendDoneRef = useRef(false)
+  const consumedInitialSends = useRef(new Set<string | undefined>())
   const connectionReady = isConnectionReady(
     connStatus,
     conn.connectedWorkingDir,
@@ -992,34 +1001,39 @@ export function CanvasConversationSurface({
     agentType
   )
   useEffect(() => {
-    const pending = initialSendRef.current
-    if (!pending || initialSendDoneRef.current) return
-    if (connStatus === "error") {
-      initialSendDoneRef.current = true
-      setComposerHandBacks((queued) => [
-        ...queued,
-        { handBack: pending.draft.blocks },
-      ])
-      onInitialSendConsumed?.()
+    if (!initialSend || consumedInitialSends.current.has(initialSend.token))
+      return
+    const { draft, modeId, token } = initialSend
+    // 预检可能在创建连接条目之前就失败，此时只有生命周期的拒绝原因。
+    if (
+      autoConnectError != null ||
+      (connStatus === "error" && !connIsForOtherAgent)
+    ) {
+      consumedInitialSends.current.add(token)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 连接失败时把首问退回草稿，是一次性同步结果
+      setComposerHandBacks((queued) => [...queued, { handBack: draft.blocks }])
+      onInitialSendConsumed?.(token)
       return
     }
     if (!connectionReady || selectorsLoading) return
-    initialSendDoneRef.current = true
-    onInitialSendConsumed?.()
+    consumedInitialSends.current.add(token)
+    onInitialSendConsumed?.(token)
     // Same rule as the composer's own send: a standalone mode applies only
     // where the agent has no config options — where it does, its mode is one
     // of them, already set at connect, and a (legacy) saved mode id pushed on
     // top would override the mode the message was written for.
     handleSend(
-      pending.draft,
-      pending.modeId ??
-        (connectionConfigOptions.length === 0 ? selectedModeId : null)
+      draft,
+      modeId ?? (connectionConfigOptions.length === 0 ? selectedModeId : null)
     )
   }, [
+    autoConnectError,
+    connIsForOtherAgent,
     connStatus,
     connectionConfigOptions.length,
     connectionReady,
     handleSend,
+    initialSend,
     onInitialSendConsumed,
     selectedModeId,
     selectorsLoading,
@@ -1081,7 +1095,7 @@ export function CanvasConversationSurface({
           agentType={agentType}
           availableCommands={connectionCommands ?? []}
           promptSuggestion={connIsForOtherAgent ? null : conn.promptSuggestion}
-          draftStorageKey={`canvas-draft:${contextKey}`}
+          draftStorageKey={draftStorageKey}
           promptStashScopeKey={
             dbConversationId != null
               ? `conv:${dbConversationId}`

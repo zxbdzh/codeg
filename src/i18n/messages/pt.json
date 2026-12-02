@@ -248,12 +248,6 @@
         "appliedToast": "Papel de parede aplicado",
         "credit": "Imagens de wallhaven.cc · apenas SFW"
       }
-    },
-    "paAccent": {
-      "title": "Cor de destaque dos assistentes",
-      "description": "A cor das bordas e dos botões dos cartões na conversa de um assistente; os seus balões têm sempre a cor do assistente.",
-      "default": "Padrão",
-      "bot": "Seguir a cor do assistente"
     }
   },
   "SystemSettings": {
@@ -1136,8 +1130,28 @@
       "saveRawConfig": "Salvar arquivo"
     },
     "antigravity": {
-      "configDescription": "Sem um método de autenticação (salvo em auth.type), as sessões falham com \"Authentication required\". Modelo e modo são escolhidos no campo de mensagem.",
+      "configDescription": "A CLI do Antigravity gerencia o login por conta própria. O codeg inicia `agy acp` diretamente; esta escolha define apenas como ele se autentica: os métodos do Google reutilizam o login em cache da CLI (use o login sem navegador abaixo quando não houver navegador nesta máquina), e os métodos de chave de API leem a credencial informada aqui. Modelo e modo de sessão não ficam aqui: o Antigravity os informa via ACP, então os seletores do compositor gerenciam ambos por sessão.",
       "methodLabel": "Authentication method",
+      "sourceLabel": "Origem dos modelos",
+      "sourceGoogle": "Login do Google ou chave de API do Google",
+      "providerHint": "As sessões enviam a lista de modelos e cada turno ao endpoint deste provedor, com a chave dele como token Bearer. As configurações de autenticação do Google são mantidas e voltam a valer quando você alternar de volta.",
+      "geminiFormatHint": "No formato Gemini, o Antigravity envia um objeto \"labels\" no estilo Vertex e a chave como token Bearer; a maioria dos gateways compatíveis com Gemini rejeita isso. Use OpenAI Chat Completions, a menos que o gateway seja feito para o Antigravity.",
+      "levels": {
+        "title": "Níveis de raciocínio",
+        "description": "O Antigravity só oferece nível de raciocínio para modelos listados como variantes por nível, e os gateways listam IDs sem nível. Marque os níveis de cada modelo: assim que algum modelo tiver um, as sessões usam esta lista no lugar da do gateway.",
+        "models": "Modelos",
+        "empty": "Ainda não há modelos. Busque os modelos do provedor ou adicione um.",
+        "defaultLevel": "Padrão",
+        "defaultLevelOf": "Nível de raciocínio padrão de {id}",
+        "unverified": "O Antigravity pode enviar este modelo como \"{id}-high\" em vez de {id} com o nível, o que o gateway pode rejeitar.",
+        "names": {
+          "low": "Baixo",
+          "medium": "Médio",
+          "high": "Alto",
+          "xhigh": "Extra",
+          "max": "Máximo"
+        }
+      },
       "methods": {
         "oauth-personal": "Sign in with Google",
         "oauth-business": "Gemini Enterprise",
@@ -1145,8 +1159,8 @@
         "agent-platform": "Gemini Enterprise Agent Platform"
       },
       "methodHints": {
-        "oauth-personal": "Sua conta Google, qualquer plano (inclusive o gratuito). A primeira sessão abre um navegador — sem navegador? Use o login sem navegador abaixo.",
-        "oauth-business": "Conta Gemini Enterprise; exige um projeto e uma localização do GCP. A primeira sessão abre um navegador — sem navegador? Use o login sem navegador abaixo.",
+        "oauth-personal": "Sua conta do Google, em qualquer plano do Antigravity, incluindo o gratuito. A CLI do Antigravity armazena o login em cache e o reutiliza no agy acp. Sem navegador nesta máquina? Use o login sem navegador abaixo.",
+        "oauth-business": "Sua conta do Gemini Enterprise. Precisa de um projeto e localização do GCP. A CLI do Antigravity faz login quando uma sessão começa, em um navegador na máquina onde o codeg roda; o login sem navegador só aceita contas pessoais do Google.",
         "gemini-api-key": "A key for the Gemini Developer API, passed to the agent as GEMINI_API_KEY.",
         "agent-platform": "Use uma chave de API, ou projeto e localização com as credenciais padrão do aplicativo. Execute gcloud auth application-default login se necessário."
       },
@@ -1158,25 +1172,32 @@
       "missingGeminiApiKey": "Enter a Gemini API key, or pick a different authentication method — sessions will fail to start without it.",
       "missingAgentPlatformConfig": "Enter an API key, or both a project and a location — sessions will fail to start without one of the two.",
       "missingEnterpriseConfig": "Gemini Enterprise needs both a project and a location.",
-      "settingsFileHint": "Saved to auth.type in this file. Any other keys you put there are preserved.",
-      "syncSkipped": "Your choice was saved, but codeg could not write it to the ACP server's settings.json, so Antigravity will keep authenticating the way that file says. Set auth.type in it yourself, or move it aside and save again.",
+      "settingsFileHint": "Arquivo de configurações próprio da Antigravity CLI (referência somente leitura — o codeg não sobrescreve este arquivo).",
       "save": "Save",
+      "permissionsTitle": "Permissões",
+      "permissionModeLabel": "Modo de permissão",
+      "permissionModeDefault": "Seguir modo da sessão (padrão)",
+      "permissionModeTurbo": "Turbo (--dangerously-skip-permissions)",
+      "permissionModeDefaultHint": "Inicia `agy acp` normalmente para que o seletor de modo de sessão (default, accept-edits, auto, plan) e suas regras de permissão controlem as aprovações.",
+      "permissionModeTurboHint": "Inicia `agy acp --dangerously-skip-permissions`: aprova automaticamente todas as solicitações de permissão de ferramentas sem perguntar (regras deny explícitas e a lista de bloqueio do sistema continuam válidas). Vale para novas sessões.",
+      "sandboxLabel": "Sandbox do terminal",
+      "sandboxHint": "Inicia `agy acp --sandbox`: os comandos de terminal do agente são executados com as restrições de sandbox da CLI. Vale para novas sessões.",
+      "telemetryTitle": "Desativar telemetria",
+      "telemetryHint": "Inicia `agy acp --disable-telemetry`, para que a CLI não envie telemetria de uso. Vale para novas sessões.",
       "headless": {
         "title": "Entrar sem navegador nesta máquina",
-        "description": "Sem navegador onde o agente roda (ex.: um servidor)? A primeira sessão esperaria 5 min e falharia. Abra o link em qualquer dispositivo e cole de volta o endereço aonde você chegar.",
+        "description": "A Antigravity CLI imprime um link de login do Google e aguarda o código de autorização. Isso funciona sem navegador nesta máquina: abra o link em qualquer dispositivo, aprove o acesso e cole aqui o código de autorização (ou o endereço completo aonde você chegar).",
         "start": "Obter link de login",
         "saveFirst": "Salve primeiro — o login usa as configurações salvas, não o que foi digitado acima.",
         "step1": "1. Abra este link e entre na sua conta Google.",
-        "step2": "2. O navegador para em {redirectUri} sem conectar — é esperado. Cole aqui esse endereço inteiro.",
+        "step2": "2. Abra o link acima e aprove o acesso. Você chegará em {redirectUri}; cole o código de autorização (ou esse endereço completo) aqui.",
         "copyLink": "Copiar link",
         "openLink": "Abrir em nova aba",
         "complete": "Concluir login",
         "cancel": "Cancelar",
         "signedIn": "Conectado. Novas sessões usarão esta conta.",
-        "alreadySignedIn": "O Antigravity já tinha um token válido, então entrou sem precisar de link.",
         "failed": "O login não foi concluído.",
-        "startFailed": "Não foi possível iniciar o login",
-        "credentialHint": "Token em cache aqui. Copie este arquivo para outra máquina sem desktop para conectá-la."
+        "startFailed": "Não foi possível iniciar o login"
       },
       "signOut": {
         "title": "Entrou com a conta errada?",
@@ -1184,21 +1205,7 @@
         "action": "Sair",
         "done": "Sessão encerrada. Entre novamente para escolher outra conta.",
         "failed": "Não foi possível sair"
-      },
-      "tempReclaimTitle": "Espaço temporário remanescente",
-      "tempReclaimHint": "Procura diretórios temporários que este agente deixou em versões anteriores do codeg. Nada é excluído até você confirmar, e o que estiver em uso é ignorado.",
-      "tempReclaimScan": "Verificar",
-      "tempReclaimDelete": "Excluir resíduos",
-      "tempReclaimNone": "Nada a recuperar.",
-      "tempReclaimFound": "{count} item(ns) remanescente(s), {size} recuperável(is).",
-      "tempReclaimSkipped": "{count} ignorado(s) (ainda em uso ou muito recente).",
-      "tempReclaimed": "Recuperado(s) {size} de {count} item(ns).",
-      "tempReclaimSelectAll": "Selecionar tudo",
-      "tempReclaimAgeHours": "{hours} h",
-      "tempReclaimConfirmTitle": "Excluir {count} item(ns)?",
-      "tempReclaimConfirmBody": "Isto exclui permanentemente {size}. A pasta temporária do sistema é compartilhada com outros aplicativos, então confira cada caminho antes de confirmar; o que ainda estiver em uso é ignorado.",
-      "tempReclaimConfirmAction": "Excluir",
-      "tempReclaimCancel": "Cancelar"
+      }
     },
     "kiro": {
       "configManagement": "Configuração",
@@ -1244,7 +1251,8 @@
       "baseUrlHint": "Vazio para o endpoint oficial. Um próprio precisa oferecer a API Messages da DeepSeek compatível com Anthropic.",
       "baseUrlInvalid": "Informe uma URL http(s) completa e sem query string, por exemplo https://api.deepseek.com/anthropic",
       "apiKeyLabel": "Chave de API",
-      "apiKeyHint": "Enviada como DEEPSEEK_API_KEY. Uma chave salva via deepseek-acp --setup tem precedência; para trocá-la, entre de novo por ali."
+      "apiKeyHint": "Enviada como DEEPSEEK_API_KEY. Uma chave salva via deepseek-acp --setup tem precedência; para trocá-la, entre de novo por ali.",
+      "sourceLabel": "Conexão"
     },
     "codex": {
       "configDescription": "Configuração rápida da URL da API, chave e modelo, sincronizada com `auth.json` / `config.toml`.",
@@ -1624,9 +1632,9 @@
     "authModeCustomEndpointHint": "Configurar manualmente a URL da API e a chave API para um endpoint personalizado.",
     "authModeModelProvider": "Provedor de modelo",
     "modelProvider": "Provedor de modelo",
-    "modelProviderHint": "Usar URL da API, chave API e modelo de um provedor de modelo configurado.",
+    "modelProviderHint": "Usa o endpoint e a chave de API de um provedor de modelos configurado. Os modelos são definidos aqui.",
     "selectModelProvider": "Selecionar provedor de modelo",
-    "noModelProviderAvailable": "Nenhum provedor de modelo configurado para este agente. Vá para as configurações de provedores de modelo para adicionar um.",
+    "noModelProviderAvailable": "Nenhum provedor oferece um formato de mensagens usado por este agente. Adicione um em Provedores de modelos.",
     "claude": {
       "authMode": "Modo de autenticação",
       "officialSubscription": "Assinatura oficial",
@@ -1748,7 +1756,6 @@
       "qoderSaved": "Configuração do Qoder salva",
       "saveQoderConfigFailed": "Falha ao salvar a configuração do Qoder",
       "antigravitySaved": "Antigravity config saved",
-      "antigravitySyncSkipped": "Saved, but Antigravity's settings.json was left alone",
       "saveAntigravityConfigFailed": "Failed to save Antigravity config",
       "kiroSaved": "Configuração do Kiro salva",
       "saveKiroFailed": "Falha ao salvar a configuração do Kiro",
@@ -2037,7 +2044,11 @@
     "restartRequired": "Salvo. Reinicie o aplicativo para aplicar a alteração.",
     "restartNow": "Reiniciar agora",
     "restartFailed": "Falha ao reiniciar: {message}",
-    "loadFailed": "Falha ao carregar: {message}"
+    "loadFailed": "Falha ao carregar: {message}",
+    "terminalMenuTitle": "Menu de links do terminal",
+    "terminalMenuHint": "Escolha se deseja abrir ou copiar os links da saída do terminal.",
+    "htmlPreviewTitle": "Pré-visualização de arquivos HTML",
+    "htmlPreviewHint": "Use uma pré-visualização nativa e isolada para arquivos HTML quando disponível."
   },
   "MentionPanelSettings": {
     "title": "Painel de menções",
@@ -2583,7 +2594,12 @@
       "search": "Buscar",
       "openSettings": "Abrir configurações",
       "backToConversations": "Voltar às conversas",
-      "withShortcut": "{label} (atalho: {shortcut})"
+      "withShortcut": "{label} (atalho: {shortcut})",
+      "openConversations": "Conversas abertas",
+      "openFiles": "Arquivos abertos",
+      "noOpenConversations": "Nenhuma conversa aberta",
+      "noOpenFiles": "Nenhum arquivo aberto",
+      "closeTab": "Fechar aba"
     },
     "statusBar": {
       "connection": {
@@ -3906,9 +3922,11 @@
         "errorNoWorkspace": "Nenhuma pasta de espaço de trabalho está ativa no momento.",
         "errorFailedOpen": "Falha ao abrir o arquivo local",
         "errorFailedLink": "Falha ao abrir o link",
-        "errorUnsupportedLinkProtocol": "Este protocolo de link não é compatível."
+        "errorUnsupportedLinkProtocol": "Este protocolo de link não é compatível.",
+        "errorRemoteAddress": "Este endereço pertence ao espaço de trabalho ou ao servidor. Use um endereço acessível no seu dispositivo, como uma porta encaminhada."
       },
       "fileActions": {
+        "openWithDefaultApp": "Abrir com o aplicativo padrão",
         "openInFinder": "Abrir no Finder",
         "openInExplorer": "Abrir no Explorer",
         "openInFileManager": "Abrir no gerenciador de arquivos",
@@ -3950,9 +3968,6 @@
         "selectionCopyFailed": "Falha ao copiar",
         "selectionQuote": "Citar",
         "selectionSaveAsNote": "Nota",
-        "selectionAsk": "Perguntar",
-        "selectionAskPlaceholder": "Pergunte sobre esta seleção…",
-        "selectionAskClose": "Fechar",
         "downloadImage": "Baixar imagem",
         "copyImage": "Copiar imagem",
         "copiedImage": "Imagem copiada",
@@ -4857,42 +4872,18 @@
   },
   "ModelProviderSettings": {
     "sectionTitle": "Provedores de Modelos",
-    "sectionDescription": "Gerenciar credenciais de provedores de API para agentes.",
+    "sectionDescription": "Adicione cada provedor de API uma única vez, com o endpoint de cada formato de mensagens que ele oferece. Qualquer agente que use um desses formatos pode usá-lo.",
     "filterAll": "Todos",
-    "providerListTitle": "Provedores Configurados",
     "addProvider": "Adicionar Provedor",
     "editProvider": "Editar Provedor",
     "noProviders": "Nenhum provedor de modelo configurado.",
     "providerName": "Nome",
     "providerNamePlaceholder": "Ex. OpenAI, Anthropic",
-    "apiUrl": "URL da API",
-    "apiUrlPlaceholder": "https://api.openai.com/v1",
     "apiKey": "Chave da API",
     "apiKeyPlaceholder": "sk-...",
-    "apiKeyKeepCurrent": "Deixe em branco para manter atual",
-    "agentTypes": "Tipos de Agente",
-    "agentTypesRequired": "Pelo menos um tipo de agente é necessário.",
-    "agentType": "Tipo de Agente",
-    "agentTypeRequired": "O tipo de agente é obrigatório.",
-    "agentTypeImmutableHint": "O tipo de agente não pode ser alterado após a criação.",
-    "model": "Modelo",
-    "modelPlaceholderCodex": "gpt-6.2-sol / gpt-6.2-astra",
-    "modelPlaceholderGemini": "gemini-3-pro-preview",
-    "claudeMainModel": "Modelo Principal",
-    "claudeReasoningModel": "Modelo de Raciocínio (pensamento)",
-    "claudeHaikuDefaultModel": "Modelo Haiku Padrão",
-    "claudeSonnetDefaultModel": "Modelo Sonnet Padrão",
-    "claudeOpusDefaultModel": "Modelo Opus Padrão",
-    "claudeFableDefaultModel": "Modelo Fable Padrão",
-    "claudeCustomModelOption": "ID do modelo personalizado",
-    "claudeCustomModelOptionName": "Nome do modelo personalizado",
-    "claudeCustomModelOptionDescription": "Descrição do modelo personalizado",
-    "claudeCustomModelOptionHint": "Adiciona uma única entrada personalizada ao seletor de modelos do Claude (por exemplo, um modelo atrás de um gateway/proxy personalizado). Nome e descrição são informações de exibição opcionais.",
     "nameRequired": "O nome do provedor é obrigatório.",
-    "apiUrlRequired": "A URL da API é obrigatória.",
     "apiKeyRequired": "A chave da API é obrigatória.",
     "loadFailed": "Falha ao carregar provedores.",
-    "saveFailed": "Falha ao salvar alterações.",
     "createSuccess": "Provedor criado.",
     "editSuccess": "Provedor atualizado.",
     "deleteSuccess": "Provedor excluído.",
@@ -4903,7 +4894,43 @@
     "delete": "Excluir",
     "create": "Criar",
     "save": "Salvar",
-    "affectedRunningSessions": "{count, plural, one {# sessão ativa precisa reconectar para aplicar a alteração} other {# sessões ativas precisam reconectar para aplicar a alteração}}"
+    "affectedRunningSessions": "{count, plural, one {# sessão ativa precisa reconectar para aplicar a alteração} other {# sessões ativas precisam reconectar para aplicar a alteração}}",
+    "preset": "Modelo",
+    "presetCustom": "Personalizado",
+    "presetWithRegion": "{name} ({region})",
+    "presetRegion": {
+      "cn": "China",
+      "global": "Global"
+    },
+    "getApiKey": "Obter chave de API",
+    "showApiKey": "Mostrar chave de API",
+    "hideApiKey": "Ocultar chave de API",
+    "endpoints": "Endpoints de API",
+    "endpointsHint": "Uma URL base para cada formato de mensagens que o provedor oferece. Os agentes são associados a um provedor por esses formatos.",
+    "addEndpoint": "Adicionar endpoint",
+    "removeEndpoint": "Remover endpoint",
+    "protocol": "Formato de mensagens",
+    "baseUrl": "URL base",
+    "protocols": {
+      "anthropic_messages": "Anthropic Messages",
+      "openai_chat": "OpenAI Chat Completions",
+      "openai_responses": "OpenAI Responses",
+      "gemini": "Gemini"
+    },
+    "protocolUrlPlaceholder": {
+      "anthropic_messages": "https://api.anthropic.com",
+      "openai_chat": "https://api.openai.com/v1",
+      "openai_responses": "https://api.openai.com/v1",
+      "gemini": "https://generativelanguage.googleapis.com"
+    },
+    "usableBy": "Pode ser usado por: {agents}",
+    "usableByNone": "Nenhum agente usa este formato ainda.",
+    "models": "Modelos",
+    "modelsHint": "Os modelos oferecidos por este provedor, sugeridos na página de configurações de cada agente.",
+    "endpointRequired": "É necessário pelo menos um endpoint com URL base.",
+    "endpointInUse": "Após esta alteração, {agents} não teria nenhum formato de mensagem utilizável neste provedor. Vincule-o antes a outro provedor nas configurações dele.",
+    "filterByProtocol": "Filtrar por formato de mensagens",
+    "usedBy": "Em uso por"
   },
   "SkillMatrix": {
     "loading": "Carregando…",
@@ -5758,16 +5785,6 @@
       "short": "Consulta sessões anteriores e seus resultados.",
       "hint": "Permite que os agentes consultem uma sessão mencionada na sua mensagem (um selo de sessão) para ler o título, agente, status, espaço de trabalho, uso de tokens e mensagens recentes."
     },
-    "browser": {
-      "label": "Ler e conduzir o navegador integrado",
-      "short": "Abre, lê e age sobre as páginas do navegador integrado.",
-      "hint": "Permite que um agente veja quais páginas estão abertas no navegador integrado, leia as que você compartilhar e clique e digite naquelas em que você permitir ações. Ele também pode abrir um endereço por conta própria, levar uma aba para outro lugar e fechar abas. Desativado por padrão. Qual página ele pode ler continua sendo decisão sua, na barra daquela aba — mas note que, com um nível de compartilhamento padrão definido, uma página que o agente abre para si fica compartilhada com ele assim que carrega. Desativar tem efeito imediato, inclusive sobre agentes já em execução."
-    },
-    "browserEval": {
-      "label": "Executar código no navegador integrado",
-      "short": "Executa o próprio código numa página compartilhada, sem perguntar.",
-      "hint": "Permite que os agentes executem o próprio JavaScript numa página que você compartilhou. Desativado por padrão e depende do interruptor acima. Ligá-lo significa que os trechos são executados sem perguntar, então a decisão é tomada neste interruptor; em Configurações → Navegador integrado dá para pedir que cada trecho seja mostrado a você."
-    },
     "computer": {
       "label": "Ver e usar as janelas da área de trabalho",
       "short": "Listar apps e janelas; ler as que você compartilhar e agir nas que permitir.",
@@ -5854,110 +5871,6 @@
     "tonePop": "Pop",
     "toneAlert": "Alerta",
     "toneDescend": "Descendente"
-  },
-  "BrowserSettings": {
-    "egoImportTitle": "Importar sessão do Ego",
-    "egoImportHint": "Escolha o perfil do Ego usado nas importações manuais. As importações por IA ficam desativadas até serem ativadas.",
-    "egoImportSource": "Perfil de origem do Ego",
-    "egoImportChooseSource": "Escolher um perfil do Ego",
-    "egoImportMissingName": "Perfil do Ego indisponível",
-    "egoImportSourceMissing": "O perfil do Ego salvo “{name}” está indisponível. Escolha outro.",
-    "egoImportNoProfiles": "Nenhum perfil do Ego está disponível.",
-    "egoImportAllowAgent": "Permitir que a IA importe a sessão",
-    "egoImportAllowAgentHint": "Agentes podem importar deste perfil quando necessário. Isso não concede acesso à página.",
-    "egoImportSaveFailed": "Não foi possível carregar ou salvar as configurações de importação do Ego.",
-    "title": "Navegador integrado",
-    "description": "Páginas web abertas a partir de conversas, resultados de ferramentas e do terminal podem aparecer como abas ao lado dos seus arquivos, sem sair do aplicativo.",
-    "descriptionWeb": "Em uma sessão de navegador, as páginas abrem no navegador que você já está usando. A exceção é um servidor em execução no host do codeg: ele é encaminhado para uma aba aqui. Estas são as configurações que ainda decidem algo.",
-    "defaultTargetTitle": "Onde os links abrem",
-    "defaultTargetHint": "Definido por origem. Use ⌘/Ctrl+clique em um link para usar a outra opção só desta vez.",
-    "sourceTranscript": "Mensagens da conversa",
-    "sourceToolCard": "Resultados de ferramentas",
-    "sourceTerminal": "Terminal",
-    "sourceEditor": "Editor",
-    "sourceNotification": "Notificações",
-    "targetBuiltin": "Navegador integrado",
-    "targetSystem": "Navegador do sistema",
-    "devtoolsTitle": "Inspetor web",
-    "devtoolsHint": "Oferece “Abrir o inspetor” no menu Mais de uma aba, e permite Inspecionar elemento na página. Ligado por padrão. Vale para as abas abertas a partir de agora.",
-    "surfaceTitle": "Superfície das abas",
-    "surfaceHint": "Como as páginas são hospedadas. Mantenha Automático, a menos que as abas incorporadas apresentem problemas neste sistema. Vale para abas abertas a partir de agora.",
-    "surfaceAuto": "Automático",
-    "surfaceChild": "Incorporada ao espaço de trabalho",
-    "surfaceWindow": "Janela separada",
-    "clearTitle": "Dados de navegação",
-    "clearHint": "Cookies, caches e armazenamento de sites compartilhados por todas as abas do navegador. Limpar encerra sua sessão nos sites.",
-    "clearAction": "Limpar…",
-    "clearConfirmTitle": "Limpar dados de navegação?",
-    "clearConfirmDescription": "Os cookies, caches e o armazenamento de sites do navegador integrado serão removidos. As abas abertas continuam abertas, mas sua sessão nos sites será encerrada.",
-    "clearConfirmAction": "Limpar",
-    "cancel": "Cancelar",
-    "cleared": "Dados de navegação limpos",
-    "clearFailed": "Não foi possível limpar os dados de navegação: {message}",
-    "proxyTitle": "Proxy de rede",
-    "proxyHint": "Os separadores do navegador usam o proxy das Definições do sistema. Os endereços desta máquina (localhost) nunca passam pelo proxy.",
-    "proxyOn": "A usar {url}",
-    "proxyOff": "Ligação direta",
-    "proxyNextTab": "Uma alteração de proxy aplica-se aos separadores abertos a partir de agora.",
-    "proxyRestart": "Reinicie o codeg para os separadores do navegador usarem o proxy alterado.",
-    "proxyUnsupported": "Indisponível nesta versão do macOS (é necessária a 14 ou posterior).",
-    "proxyUnusable": "O proxy configurado não é de um tipo que os separadores do navegador possam usar (apenas http e socks5).",
-    "suspendTitle": "Descarregar abas em segundo plano",
-    "suspendHint": "Libera a memória das abas do navegador que ficam 30 minutos em segundo plano. Elas recarregam quando você volta; a posição de rolagem e o histórico são perdidos.",
-    "downloadsTitle": "Downloads",
-    "downloadsHint": "Os arquivos baixados por uma página são salvos em {dir}. Nada é aberto automaticamente e um arquivo existente nunca é substituído.",
-    "rulesTitle": "Regras de site",
-    "rulesHint": "Por site: sempre o navegador integrado, sempre o navegador do sistema ou bloquear. Os padrões são um nome de host, *.example.com ou *, com :porta opcional; a correspondência mais específica vence.",
-    "rulesHintWeb": "Por site: bloquear. Onde um link abre não é uma escolha em uma sessão de navegador. Os padrões são um nome de host, *.example.com ou *, com :porta opcional; a correspondência mais específica vence.",
-    "serviceOpenTitle": "Servidores locais",
-    "serviceOpenHint": "Quando um servidor iniciado num terminal imprime o endereço, abri-lo numa aba do navegador. Apenas endereços desta máquina e só quando algo estiver a escutar neles.",
-    "serviceOpenOff": "Não fazer nada",
-    "serviceOpenNotify": "Avisar-me",
-    "serviceOpenOpen": "Abrir uma aba",
-    "rulePatternPlaceholder": "example.com ou *.example.com",
-    "rulePatternLabel": "Padrão de site",
-    "ruleActionLabel": "Ação",
-    "ruleActionFor": "Ação para {pattern}",
-    "ruleAdd": "Adicionar",
-    "ruleRemove": "Remover regra",
-    "ruleActionBlock": "Bloquear",
-    "ruleManaged": "Definida pelo seu administrador",
-    "ruleInvalid": "Não é um padrão válido",
-    "ruleDuplicate": "Já existe uma regra para este padrão",
-    "rulesEmpty": "Ainda não há regras.",
-    "agentGrantTitle": "Nível de compartilhamento padrão",
-    "agentGrantHint": "Com que nível cada site aberto por uma aba é compartilhado, sem perguntar. O controle da própria página continua alterando ou encerrando isso site a site; “Não compartilhar nada” deixa todas as decisões para esse controle.",
-    "agentGrantRead": "Apenas leitura",
-    "agentGrantControl": "Ler e interagir",
-    "agentGrantNone": "Não compartilhar nada",
-    "evalApprovalTitle": "Executar código numa página",
-    "evalApprovalHint": "O que acontece quando um agente pede para executar o próprio JavaScript numa página compartilhada como “Ler e interagir”. Ele executa, sem perguntar — a decisão está no interruptor “Executar código no navegador integrado”, que fica desligado até você ligá-lo, e no nível de compartilhamento da página; cada execução aparece na atividade do agente daquela aba. “Perguntar sempre” mostra cada trecho por inteiro e espera sua resposta.",
-    "evalApprovalAsk": "Perguntar sempre",
-    "evalApprovalSilent": "Executar sem perguntar",
-    "terminalMenuTitle": "Menu de links do terminal",
-    "terminalMenuHint": "Clicar em um link no terminal mostra um pequeno menu (navegador integrado, navegador do sistema, copiar link) em vez de abri-lo imediatamente. ⌘/Ctrl+clique continua abrindo o link diretamente.",
-    "htmlPreviewTitle": "Pré-visualização de arquivos HTML",
-    "htmlPreviewHint": "Mostra arquivos HTML pelo navegador integrado, em uma visualização de documento restrita: sem scripts até você ativá-los para um arquivo, e só a própria pasta é acessível. Desativado: usa a pré-visualização em linha, como no aplicativo web.",
-    "managedDisabled": "A política do seu administrador desativou o navegador integrado; os links abrem no navegador do sistema.",
-    "profilesTitle": "Perfis",
-    "profilesHint": "Cada perfil guarda seus próprios cookies, armazenamento de sites e logins. Novas abas abrem no perfil escolhido abaixo; a barra de uma aba pode abrir sua página em outro.",
-    "profileDefault": "Padrão",
-    "profileNewTabsTitle": "Novas abas abrem em",
-    "profileNamePlaceholder": "Nome do perfil, por ex. Trabalho",
-    "profileNameLabel": "Nome do perfil",
-    "profileAdd": "Adicionar perfil",
-    "profileNameRequired": "Digite um nome para o perfil",
-    "profileNameDuplicate": "Já existe um perfil com esse nome",
-    "profileClear": "Limpar os dados de navegação de {name}",
-    "profileDelete": "Excluir o perfil {name}",
-    "profileDeleteConfirmTitle": "Excluir o perfil {name}?",
-    "profileDeleteConfirmDescription": "Suas abas serão fechadas e seus cookies, caches e armazenamento de sites removidos. Isso não pode ser desfeito.",
-    "profileDeleteConfirmAction": "Excluir",
-    "profileDeleted": "Perfil excluído",
-    "profileDeleteFailed": "Não foi possível excluir o perfil: {message}",
-    "clearConfirmDescriptionProfile": "Os cookies, caches e armazenamento de sites do perfil {name} serão removidos. As abas abertas continuam abertas, mas você sairá dos sites.",
-    "signInUaTitle": "Compatibilidade com o login do Google",
-    "signInUaHint": "O Google recusa login a partir de navegadores incorporados. Quando ativado, as abas se apresentam como Firefox apenas às páginas de login do Google (accounts.google.com); em todo o resto elas se apresentam como o mecanismo em que são executadas, nunca como Firefox. Apenas em abas incorporadas, não na janela separada; quando uma página de login redireciona para outro site, a primeira solicitação a ele ainda leva a identidade de login."
   },
   "ComputerUse": {
     "title": "Uso do computador",
@@ -6502,6 +6415,9 @@
     "followUpPlaceholderVerify": "Opcional: algo que deva revisar com atenção?",
     "followUpPlaceholderRetry": "Opcional: o que deve ser feito diferente? Ex.: rodar pnpm install antes",
     "followUpPlaceholderRequeue": "Opcional: por que você cancelou e o que deve mudar desta vez?",
+    "requeueSessionLabel": "Sessão da próxima execução",
+    "requeueSessionContinue": "Continuar a sessão cancelada",
+    "requeueSessionFresh": "Recomeçar em uma nova sessão",
     "actionArchive": "Arquivar",
     "actionUnarchive": "Desarquivar",
     "actionDefer": "Tratar depois",
@@ -6980,7 +6896,8 @@
         "provider_not_found": "O provedor de modelos vinculado não existe mais.",
         "key_source_not_allowed": "A lista de um provedor vinculado é buscada com a chave do próprio provedor.",
         "config_changed": "A configuração do Codex mudou durante o salvamento; tente de novo.",
-        "database": "Não foi possível ler as configurações: {message}"
+        "database": "Não foi possível ler as configurações: {message}",
+        "provider_endpoint_missing": "O provedor de modelos vinculado não tem um endpoint OpenAI Responses."
       }
     }
   },
@@ -9969,179 +9886,7 @@
     }
   },
   "Browser": {
-    "toolbar": {
-      "importEgoLogin": "Importar sessão do Ego",
-      "egoImportDesktopOnly": "Só no aplicativo de desktop",
-      "muteWebsite": "Silenciar site",
-      "unmuteWebsite": "Ativar som do site",
-      "showKeyboard": "Mostrar teclado",
-      "hideKeyboard": "Ocultar teclado",
-      "remoteControls": "Controlos táteis do navegador",
-      "enterLandscape": "Ambiente horizontal",
-      "exitLandscape": "Sair de horizontal",
-      "trackpadMode": "Touchpad",
-      "directTouch": "Toque direto",
-      "leftClick": "Clique esquerdo",
-      "rightClick": "Clique direito",
-      "dragPointer": "Arrastar",
-      "specialKeys": "Teclas especiais",
-      "egoImportDialogTitle": "Importar sessão do Ego",
-      "egoImportTarget": "A sessão de {site} será importada para o perfil do navegador {profile}.",
-      "egoImportSource": "Perfil de origem do Ego",
-      "egoImportChooseSource": "Escolher um perfil do Ego",
-      "egoImportSourceMissing": "O perfil do Ego salvo “{name}” está indisponível. Escolha outro.",
-      "egoImportNoProfiles": "Nenhum perfil do Ego está disponível.",
-      "egoImportLoading": "Carregando perfis do Ego…",
-      "egoImportBoundSource": "Perfil do Ego: {name}",
-      "egoImportUnknownSite": "esta página",
-      "egoImportImport": "Importar",
-      "egoImportImporting": "Importando…",
-      "egoImportCancel": "Cancelar",
-      "egoImportClose": "Fechar",
-      "egoImportResultImported": "{cookies} cookies e {storage} itens de armazenamento do site importados ({skipped} cookies expirados ignorados). Confira se você está conectado a {site}.",
-      "egoImportResultUnchanged": "Nenhuma alteração foi feita em {site}. Confira a sessão na página.",
-      "egoImportErrorUnavailable": "O Ego está indisponível agora. Tente novamente mais tarde.",
-      "egoImportErrorSourceRequired": "Escolha um perfil do Ego para continuar.",
-      "egoImportErrorSourceMissing": "O perfil do Ego selecionado não está mais disponível. Escolha outro.",
-      "egoImportErrorDisabled": "As importações por IA estão desativadas nas configurações.",
-      "egoImportErrorConflict": "Os dados de login existentes deste site não foram alterados.",
-      "egoImportErrorUnsupported": "Não é possível importar a sessão deste site.",
-      "egoImportErrorFailed": "Não foi possível importar a sessão.",
-      "egoImportErrorGrant": "Esta página não tem autorização para importar.",
-      "egoImportErrorTab": "Esta guia do navegador não está mais disponível.",
-      "egoImportErrorBlocked": "Uma configuração do navegador impede a importação deste site.",
-      "back": "Voltar",
-      "forward": "Avançar",
-      "reload": "Recarregar",
-      "stop": "Parar",
-      "openInSystem": "Abrir no navegador do sistema",
-      "more": "Mais",
-      "copyUrl": "Copiar link",
-      "copied": "Link copiado",
-      "openInspector": "Abrir o inspetor",
-      "inspectorFailed": "Não foi possível abrir o inspetor",
-      "addressPlaceholder": "Digite um endereço",
-      "invalidUrl": "Endereço inválido",
-      "profile": "Perfil: {name}",
-      "profileMenuLabel": "Abrir esta página em outro perfil",
-      "profileDefault": "Padrão",
-      "device": "Dispositivo: {name}",
-      "deviceMenuLabel": "Ver como",
-      "deviceDesktop": "Desktop",
-      "deviceTablet": "Tablet",
-      "devicePhone": "Celular",
-      "deviceFill": "Painel inteiro",
-      "deviceCustom": "Personalizado",
-      "deviceWidth": "Largura",
-      "deviceHeight": "Altura",
-      "deviceLaidOut": "Painel pequeno demais: layout em {size}"
-    },
-    "status": {
-      "popupDenied": "Pop-up bloqueado: {host}",
-      "popupDeniedNoGesture": "não foi aberto por um clique",
-      "popupDeniedBlockedScheme": "tipo de endereço não permitido",
-      "popupOpenAnyway": "Abrir mesmo assim",
-      "dismiss": "Fechar",
-      "errorDns": "Este site não foi encontrado",
-      "errorTls": "Esta conexão não é segura",
-      "errorBlocked": "Este endereço está bloqueado no navegador integrado",
-      "errorPopupDenied": "Pop-up bloqueado",
-      "errorFailed": "Não foi possível carregar esta página",
-      "errorFailedHint": "A ligação ao site não foi estabelecida. Verifique a sua rede e o endereço; pode ser necessário um proxy.",
-      "retry": "Tentar novamente",
-      "openInSystem": "Abrir no navegador do sistema",
-      "ownedWindow": "Esta página é exibida em uma janela própria.",
-      "ownedWindowShow": "Mostrar janela",
-      "remoteBanner": "Aberto via {host}",
-      "remoteBannerDown": "A conexão com {host} caiu. Ela será tentada de novo na próxima solicitação.",
-      "navigationBlocked": "Navegação bloqueada: {host}",
-      "navigationBlockedRule": "bloqueada por uma regra de site",
-      "navigationBlockedScheme": "este tipo de endereço não pode ser aberto aqui",
-      "navigationBlockedOpenSystem": "Abrir com o app do sistema",
-      "errorBlockedHint": "Uma regra de site bloqueia este endereço. As regras são geridas em Configurações → Navegador integrado.",
-      "popupDeniedBlockedHost": "bloqueada por uma regra de site",
-      "channelDegraded": "Nesta aba, os pop-ups são bloqueados e a barra de endereços pode ficar desatualizada",
-      "channelDegradedHint": "O codeg não conseguiu instalar seu script de página. Os pop-ups que esta página abrir são bloqueados, a barra de endereço não acompanhará a navegação dentro da página e o atalho de busca pressionado na página não abrirá a barra de busca. Reabrir a aba tenta de novo.",
-      "downloadsDenied": "Downloads bloqueados: {host}",
-      "downloadsDeniedNoGesture": "vários arquivos, não iniciados por um clique",
-      "agentGrantLost": "Partilha terminada: a página saiu de {origin}",
-      "agentGrantLostShare": "Partilhar também {origin}",
-      "agentGrantReplaced": "Partilha terminada: outro programa serve agora {origin}",
-      "agentGrantReplacedShare": "Partilhar mesmo assim",
-      "errorRemoteRefused": "Nada está escutando neste endereço no host remoto",
-      "errorRemoteRefusedHint": "{host} recusou a conexão. Verifique se o servidor por trás deste endereço está em execução lá.",
-      "errorRemoteUnreachable": "O host remoto não consegue alcançar este endereço",
-      "errorRemoteUnreachableHint": "Visto de {host}, o nome não é resolvido ou não há rota até ele.",
-      "errorRemoteNotAllowed": "O servidor remoto não libera este endereço para o navegador",
-      "errorRemoteNotAllowedHint": "O codeg-server em {host} só permite que o túnel do navegador alcance endereços privados (CODEG_BROWSER_TUNNEL=private).",
-      "errorRemoteTimeout": "O host remoto demorou demais para conectar",
-      "errorRemoteTimeoutHint": "{host} não recebeu resposta deste endereço a tempo. O servidor pode estar ocupado ou atrás de um firewall.",
-      "errorTunnelDown": "A conexão com o host remoto caiu",
-      "errorTunnelDownHint": "O túnel até {host} não está transportando nada agora. Tente de novo quando ele voltar a ficar acessível."
-    },
-    "tab": {
-      "untitled": "Nova aba"
-    },
-    "drawer": {
-      "title": "Navegador integrado",
-      "description": "Uma página da web aberta a partir da conversa",
-      "openInWorkspace": "Abrir no espaço de trabalho",
-      "cannotOpen": "Este endereço não pode ser aberto aqui."
-    },
-    "bridge": {
-      "frameTitle": "Pré-visualização do servidor de desenvolvimento",
-      "opening": "Conectando através do servidor…",
-      "address": "Endereço da pré-visualização",
-      "addressPlaceholder": "Digite um site ou localhost:porta",
-      "blankHint": "Digite o endereço de um site ou serviço local e pressione Enter",
-      "reload": "Recarregar",
-      "openExternal": "Abrir em uma nova aba",
-      "copyAddress": "Copiar endereço",
-      "copied": "Endereço copiado",
-      "unreachableTitle": "A porta da ponte não está acessível",
-      "unreachableHint": "O servidor do codeg colocou esta página em {origin}, mas seu navegador não consegue alcançá-la. Publique essa porta (veja CODEG_BRIDGE_PORTS) ou defina CODEG_BRIDGE_PUBLIC_HOST; se o codeg é servido por HTTPS, as portas da ponte também precisam de HTTPS.",
-      "unreachableHostHint": "O servidor do codeg colocou esta página em {origin}, mas o seu navegador não consegue acessá-la. Esse nome de host precisa resolver para o servidor do codeg e atravessar o proxy que estiver à frente: um registro DNS curinga e um vhost curinga (veja CODEG_BRIDGE_HOST_PATTERN).",
-      "errorTitle": "Esta página não pode ser exibida aqui"
-    },
-    "remote": {
-      "title": "Este endereço está em {host}",
-      "titleUnnamed": "Este endereço está no anfitrião remoto",
-      "description": "Ele aponta para a máquina onde este espaço de trabalho é executado, não para este computador.",
-      "copyAddress": "Copiar endereço",
-      "copied": "Endereço copiado",
-      "tryHost": "Experimentar {host}",
-      "tryHostHint": "Abre {address} num separador deste computador. Funciona se a página estiver à escuta em todas as interfaces de rede e este computador conseguir chegar à porta.",
-      "openHere": "Abrir neste computador",
-      "openHereHint": "Abre o endereço num separador deste computador. Funciona se este computador estiver na mesma rede.",
-      "retry": "Tentar novamente",
-      "connecting": "Conectando por {host}…",
-      "connectingUnnamed": "Conectando pelo host remoto…"
-    },
-    "download": {
-      "started": "Baixando…",
-      "completed": "Salvo",
-      "failed": "Falhou",
-      "reveal": "Mostrar na pasta",
-      "dismiss": "Dispensar"
-    },
-    "find": {
-      "placeholder": "Localizar na página",
-      "next": "Próxima",
-      "previous": "Anterior",
-      "noMatches": "Nenhum resultado",
-      "close": "Fechar"
-    },
-    "toast": {
-      "firstOpen": "Aberto no navegador integrado",
-      "firstOpenHint": "⌘/Ctrl+clique em um link para abri-lo no navegador do sistema. Altere o padrão em Configurações.",
-      "useSystemAlways": "Sempre usar o navegador do sistema",
-      "serviceDetected": "Há um servidor em {address}",
-      "serviceDetectedHint": "Iniciado num terminal. Em Definições → Navegador integrado pode abri-los automaticamente.",
-      "serviceOpen": "Abrir",
-      "blockedHost": "Bloqueado por uma regra de site: {host}"
-    },
     "link": {
-      "openBuiltin": "Abrir no navegador integrado",
       "openSystem": "Abrir no navegador do sistema",
       "copy": "Copiar link"
     },
@@ -10153,7 +9898,7 @@
       "more": "Mais",
       "copyPath": "Copiar caminho",
       "useInline": "Usar pré-visualização em linha",
-      "useGuest": "Usar a pré-visualização do navegador integrado",
+      "useGuest": "Usar a pré-visualização nativa de HTML",
       "unsaved": "Alterações não salvas não são exibidas",
       "reset": "{file} mudou depois que os scripts foram ativados. Os scripts foram desativados novamente.",
       "enableAgain": "Ativar novamente",
@@ -10165,154 +9910,11 @@
       "schemeBlocked": "{url} não pode ser aberto aqui",
       "cannotShow": "Este documento não pode ser exibido"
     },
-    "agent": {
-      "share": "Partilhar esta página com os agentes ({origin})",
-      "shareLabel": "Partilhar com os agentes",
-      "shareRead": "Apenas leitura",
-      "shareControl": "Ler e interagir",
-      "levelDefault": "Padrão",
-      "notShareable": "Esta página não tem um endereço web para partilhar com os agentes",
-      "remoteWindow": "Os agentes de um espaço de trabalho remoto correm no respetivo anfitrião e não podem usar o navegador deste computador",
-      "shared": "Partilhada",
-      "sharedControl": "Compartilhada · pode agir",
-      "sharedWith": "Os agentes podem ler {origin}",
-      "sharedWithControl": "Os agentes podem ler e agir em {origin}",
-      "sharedScope": "A partilha termina assim que a página sai deste site.",
-      "sharedScopeProgram": "Também termina se outro programa tomar esta porta a {program}.",
-      "sharedToast": "Os agentes já podem ler {origin}",
-      "sharedControlToast": "Os agentes agora podem ler e agir em {origin}",
-      "stopSharing": "Parar de partilhar",
-      "allowActions": "Permitir ações nesta página",
-      "readOnly": "Somente leitura",
-      "shareFailed": "Esta página não pode ser partilhada com os agentes",
-      "activity": {
-        "read": {
-          "done": "Leu a página",
-          "refused": "Recusado: esta página não está partilhada",
-          "failed": "Não foi possível ler a página"
-        },
-        "click": {
-          "done": "Clicou",
-          "refused": "Clique recusado: ações não são permitidas nesta página",
-          "failed": "Não foi possível clicar"
-        },
-        "hover": {
-          "done": "Passou o ponteiro",
-          "refused": "Hover recusado: ações não são permitidas nesta página",
-          "failed": "Não foi possível passar o ponteiro"
-        },
-        "type": {
-          "done": "Digitou em um campo",
-          "refused": "Digitação recusada: ações não são permitidas nesta página",
-          "failed": "Não foi possível digitar"
-        },
-        "press": {
-          "done": "Pressionou uma tecla",
-          "refused": "Tecla recusada: ações não são permitidas nesta página",
-          "failed": "Não foi possível pressionar a tecla"
-        },
-        "select": {
-          "done": "Escolheu uma opção",
-          "refused": "Seleção recusada: ações não são permitidas nesta página",
-          "failed": "Não foi possível escolher a opção"
-        },
-        "capture": {
-          "done": "Tirou uma captura de ecrã",
-          "refused": "Captura recusada: esta página não está partilhada",
-          "failed": "Não foi possível tirar a captura de ecrã"
-        },
-        "console": {
-          "done": "Leu a consola",
-          "refused": "Leitura da consola recusada: esta página não está partilhada",
-          "failed": "Não foi possível ler a consola"
-        },
-        "eval": {
-          "done": "Executou código na página",
-          "refused": "Execução de código recusada nesta página",
-          "failed": "Não foi possível executar o código"
-        },
-        "open": {
-          "done": "Abriu esta página",
-          "refused": "Recusou abrir uma aba",
-          "failed": "Não foi possível abrir uma aba"
-        },
-        "navigate": {
-          "done": "Foi para outro endereço",
-          "refused": "Recusado: esta página não permite ações",
-          "failed": "Não foi possível mudar o endereço"
-        },
-        "close": {
-          "done": "Fechou esta aba",
-          "refused": "Fechamento recusado: esta página não permite ações",
-          "failed": "Não foi possível fechar esta aba"
-        }
-      },
-      "activityCount": "{count}×",
-      "activityTitle": "O que os agentes fizeram aqui",
-      "activityLabel": "Atividade dos agentes: {entry}",
-      "eval": {
-        "title": "Executar este código em {site}?",
-        "description": "Um agente quer executar JavaScript nesta página. Ele pode ler e alterar tudo o que você pode em {site}.",
-        "descriptionWithTitle": "Um agente quer executar JavaScript em “{title}”. Ele pode ler e alterar tudo o que você pode em {site}.",
-        "codeLabel": "O código que será executado",
-        "everyTime": "Você será perguntado de novo a cada trecho — aprovar este não aprova o próximo. Se você é perguntado ou não se define em Configurações → Navegador integrado.",
-        "allow": "Executar uma vez",
-        "deny": "Não executar"
-      }
-    },
     "handoff": {
-      "send": "Enviar esta página para a conversa",
-      "sendLabel": "Enviar para a conversa",
-      "noConversation": "Abre uma conversa para onde enviar esta página",
-      "pickElement": "Escolher um elemento…",
-      "screenshot": "Enviar uma captura",
-      "markUp": "Marcar uma captura…",
-      "consoleErrors": "Enviar os erros da consola",
-      "consoleClean": "Nada correu mal nesta página",
-      "picking": "A escolher…",
-      "pickingHint": "Clica em algo da página, ou carrega em Esc para terminar",
-      "pickingCancel": "Parar de escolher",
-      "sent": "Adicionado à conversa",
-      "failed": "Não foi possível enviar esta página para a conversa",
-      "noConsoleErrors": "Esta página não imprimiu nenhum erro",
       "chipElement": "Elemento da página",
       "chipScreenshot": "Captura da página",
       "chipMarkedScreenshot": "Captura marcada",
-      "chipConsole": "{count, plural, one {# erro de consola} other {# erros de consola}}",
-      "gone": "Essa conversa já não está aberta",
-      "consoleErrorsCount": "{count, plural, one {Enviar o # erro de consola} other {Enviar os # erros de consola}}",
-      "markupTitle": "Marcar a captura",
-      "markupTools": "Ferramenta de desenho",
-      "markupBox": "Caixa",
-      "markupArrow": "Seta",
-      "markupUndo": "Desfazer",
-      "markupClear": "Limpar",
-      "markupHint": "Arraste sobre a imagem para desenhar. Cada marca recebe um número a que a sua mensagem pode fazer referência.",
-      "markupCount": "{count, plural, one {# marca} other {# marcas}}",
-      "markupCancel": "Cancelar",
-      "markupSend": "Adicionar à conversa"
-    }
-  },
-  "browser": {
-    "agent": {
-      "error": {
-        "grantRequired": "Esta aba não foi compartilhada com um agente. Compartilhe-a para que o agente possa ler a página."
-      }
-    },
-    "inspector": {
-      "error": {
-        "switchedOff": "Esta aba foi aberta com o inspetor web desligado. Ligue-o nas configurações do navegador e abra a página novamente."
-      }
-    },
-    "remote": {
-      "error": {
-        "unavailable": "Abrir os endereços do host remoto no navegador integrado requer o macOS 14 ou posterior.",
-        "unsupported": "O codeg-server remoto é antigo demais para transportar o tráfego do navegador. Atualize-o para abrir os endereços dele aqui.",
-        "disabled": "O codeg-server remoto está com o túnel do navegador desativado (CODEG_BROWSER_TUNNEL).",
-        "unreachable": "Não foi possível alcançar o túnel do navegador do codeg-server remoto ({reason}).",
-        "bypassed": "O mecanismo do navegador deste computador envia alguns endereços por fora do túnel, então as páginas do host remoto não abrem para não serem carregadas deste computador.",
-        "probeFailed": "O navegador integrado não conseguiu confirmar que alcança o host remoto pelo túnel. Tente novamente em instantes."
-      }
+      "chipConsole": "{count, plural, one {# erro de consola} other {# erros de consola}}"
     }
   },
   "PromptStashSettings": {
@@ -10410,6 +10012,7 @@
     },
     "timeline": {
       "loadOlder": "Carregar anteriores",
+      "loadingOlder": "Carregando mensagens anteriores…",
       "empty": "Diga olá ou peça para ele cuidar de algo.",
       "newMessages": "Novas mensagens",
       "openTask": "Abrir no quadro",
@@ -10419,7 +10022,34 @@
     },
     "work": {
       "taskNotStarted": "Esta tarefa ainda não começou. A conversa dela aparece aqui assim que começar.",
-      "taskGone": "Não foi possível encontrar esta tarefa — ela pode ter sido excluída."
+      "taskGone": "Não foi possível encontrar esta tarefa — ela pode ter sido excluída.",
+      "retry": "Tentar de novo",
+      "handTo": "Passar para {name}",
+      "viewSession": "Ver sessão",
+      "merge": "Mesclar",
+      "mergeTo": "Mesclar em {base}",
+      "createPr": "Criar PR",
+      "pushBack": "Devolver ao PR",
+      "mergePr": "Mesclar PR",
+      "mergeMr": "Mesclar MR",
+      "openPr": "Abrir PR",
+      "openMr": "Abrir MR",
+      "nudge": "Perguntar de novo",
+      "rehand": "Deixar {name} fazer de novo",
+      "toast": {
+        "retried": "Recomeçou",
+        "handed": "Passado para {name}",
+        "merging": "Mesclando…",
+        "merged": "Mesclado",
+        "mergeAsked": "Aguardando sua aprovação no cartão",
+        "mergeChanged": "Mudou desde que você olhou: lido de novo",
+        "ranAgain": "Esta tarefa rodou de novo desde que você olhou: veja novamente",
+        "nudged": "{name} foi perguntado de novo",
+        "nudgedAlready": "{name} foi perguntado agora há pouco",
+        "rehanded": "Passado de novo para {name}",
+        "done": "Feito"
+      },
+      "reconnect": "Reconectar a conta"
     },
     "composer": {
       "placeholder": "Mensagem para {name}…",
@@ -10684,7 +10314,7 @@
           "standard": "Padrão",
           "ask_more": "Perguntar mais vezes",
           "custom": "Personalizado",
-          "standardHint": "Tudo roda sozinho e avisa você em um cartão.",
+          "standardHint": "Quase tudo roda sozinho e avisa você em um cartão; mesclar PRs, fechar issues, comentar numa forja e corrigir verificações com falha ou conflitos de um PR acompanhado perguntam a você primeiro.",
           "ask_moreHint": "Continuações e novas tentativas, a nova tentativa de trabalho interrompido por um reinício, mensagens para outros assistentes, mudanças que você pede na conversa e delegações que alteram código chegam primeiro como cartão; as perguntas e aprovações de plano das sessões vêm para você.",
           "customHint": "Alguns dos itens abaixo estão do seu jeito.",
           "confirmTitle": "Mudar para “{level}”?",
@@ -11204,6 +10834,14 @@
           "auto": "Na hora, com desfazer no cartão",
           "draft": "Mostrar antes (cartão em rascunho, aplicado quando eu disser)",
           "off": "Não"
+        },
+        "pr_checks_wait_hours": {
+          "title": "Horas de espera das verificações",
+          "hint": "Um PR acompanhado cujas verificações estejam há esse tempo sem resultado vai para Aguardando você. De 1 a 48."
+        },
+        "pr_review_wait_days": {
+          "title": "Dias de espera da revisão",
+          "hint": "Um PR acompanhado esperando a revisão há esses dias vai para Aguardando você. De 1 a 14."
         }
       },
       "workdir": {
@@ -11844,14 +11482,19 @@
       },
       "delete": {
         "title": "Excluir {name}?",
-        "description": "A memória e a conversa dele são excluídas junto. O assistente principal não pode ser excluído.",
+        "description": "A memória e a conversa dele são excluídas junto.",
+        "primaryDescription": "A conversa dele é excluída junto. Depois você pode configurar um assistente principal de novo.",
+        "workersFirst": "{count, plural, one {Ainda há # assistente de trabalho. Exclua-o} other {Ainda há # assistentes de trabalho. Exclua-os}} primeiro para poder excluir o assistente principal:",
+        "workersMore": "{count, plural, one {e mais #…} other {e mais #…}}",
         "running": "{count, plural, one {# trabalho que ele delegou ainda está} other {# trabalhos que ele delegou ainda estão}} em andamento:",
+        "primaryRunning": "{count, plural, one {# trabalho que ele delegou ainda está} other {# trabalhos que ele delegou ainda estão}} em andamento e {count, plural, one {será interrompido} other {serão interrompidos}}:",
         "handOver": "Passá-los ao assistente principal para acompanhar (recomendado)",
         "stop": "Pará-los",
         "messages": "{count, plural, one {# mensagem para ele ainda não foi respondida: ela volta para quem a enviou.} other {# mensagens para ele ainda não foram respondidas: elas voltam para quem as enviou.}}",
         "listJoiner": ", ",
         "dropWorkdir": "Excluir também o diretório de trabalho dele",
         "workdirCustom": "Você escolheu este diretório, então o codeg não mexe nele.",
+        "primaryWorkdirKept": "Desmarcado, o diretório é mantido (com a memória e o USER.md) e um assistente principal configurado de novo o retoma.",
         "cancel": "Cancelar",
         "confirm": "Excluir",
         "plans": "{count, plural, one {O plano dele para} other {Os # planos dele param}}: {titles}.",
@@ -12024,8 +11667,8 @@
       },
       "workspace": {
         "empty": "Nada em execução agora",
-        "open": "Abrir",
-        "emptyHint": "Enquanto o trabalho delegado corre, a sua sessão aparece aqui em direto.",
+        "viewSession": "Ver sessão",
+        "emptyHint": "Enquanto o trabalho delegado corre, aparece aqui.",
         "whose": "Espaço de trabalho de {name}"
       },
       "notifyOn": "ativado",
@@ -12140,7 +11783,9 @@
         "title": "Descartar este assunto?",
         "description": "“{summary}” sai dos seus assuntos em aberto.",
         "confirm": "Descartar"
-      }
+      },
+      "listMore": "Mostrar tudo (mais {count})",
+      "listLess": "Mostrar menos"
     },
     "due": {
       "tomorrow": "Amanhã {time}",
@@ -12196,12 +11841,17 @@
     },
     "feed": {
       "groups": {
-        "needs": "Esperando por você",
+        "needs": "Sua vez",
+        "running": "Em andamento",
+        "watch": "Acompanhando",
         "watching": "Em andamento",
         "next": "Rotinas e lembretes",
         "done": "Feito hoje"
       },
       "empty": "Nada para você fazer, e nada em execução.",
+      "suggestions": "{count, plural, one {Mais # sugestão} other {Mais # sugestões}}",
+      "ignore": "Ignorar",
+      "ignoreHint": "Ocultar; volta a aparecer se algo mudar",
       "failed": "Não foi possível ler a atividade agora.",
       "handed": "Entregue a {name}",
       "checking": "Em verificação · rodada {round}",
@@ -12213,7 +11863,57 @@
       "viewReminder": "Ver o lembrete",
       "viewCheck": "Ver a sessão de aceitação",
       "openTask": "Abrir a tarefa",
-      "routineDeleted": "Esta rotina foi excluída."
+      "routineDeleted": "Esta rotina foi excluída.",
+      "why": {
+        "no_reply": "Sem resposta de {name}",
+        "unfinished": "Não concluído",
+        "checks": "Verificações falharam · ninguém corrigindo",
+        "conflict": "Conflito · ninguém corrigindo",
+        "fix_pending": "O codeg vai corrigir",
+        "fixing": "Sendo corrigido",
+        "platform_blocked": "A plataforma ainda não deixa mesclar",
+        "merge_queued": "Na fila para mesclar",
+        "merging": "Mesclando",
+        "check_preparing": "Preparando a verificação",
+        "check_settling": "Concluindo a verificação",
+        "queued": "Na fila de {name}",
+        "in_turn": "{name} está cuidando",
+        "looking": "Esperando {name} assumir",
+        "no_trigger": "Sem próximo horário",
+        "failed": "Falhou",
+        "readFailed": {
+          "auth": "Não dá para ler · entre de novo",
+          "no_account": "Não dá para ler · sem conta para esta forja",
+          "config": "Esta forja não pode ser lida",
+          "network": "Não dá para ler · sem conexão",
+          "api": "Não dá para ler · a forja respondeu com erro",
+          "timeout": "Não dá para ler · a forja não respondeu",
+          "other": "Não dá para ler"
+        },
+        "checks_slow": "Verificações há {hours} h sem resultado",
+        "review_pending": "Aguardando revisão",
+        "review_slow": "{days} d aguardando revisão"
+      },
+      "stop": {
+        "task": "Parar",
+        "turn": "Parar a rodada de {name}"
+      },
+      "ask": {
+        "approvePlan": "Aprovar o plano",
+        "queued": "{count, plural, one {mais # aguardando} other {mais # aguardando}}",
+        "settled": "Já foi respondido — lido de novo",
+        "planAll": "Ver o plano completo",
+        "planLess": "Mostrar menos",
+        "planRevise": "Devolver com uma nota…",
+        "planReviseSend": "Devolver",
+        "planReviseCancel": "Cancelar",
+        "planReviseHint": "O que deve mudar?",
+        "answered": "Resposta enviada"
+      },
+      "back": {
+        "line": "Vindo da atividade · {count, plural, one {mais # espera por você} other {mais # esperam por você}}",
+        "go": "Voltar à atividade"
+      }
     },
     "today": {
       "title": "Hoje",
@@ -12254,7 +11954,8 @@
         "memoryUndone": "Memorizado e depois desfeito",
         "plan_stuck": "Plano travado",
         "routine_paused": "Rotina pausada",
-        "used_up": "Ainda não está certo"
+        "used_up": "Ainda não está certo",
+        "pr_gone": "Parou de acompanhar um PR que não encontra"
       },
       "reason": {
         "failed": "Falhou",
@@ -12945,7 +12646,14 @@
         }
       },
       "undoDetail": "Você desfez {undone} das {made} alterações feitas a seu pedido nas últimas duas semanas.",
-      "idleBotDetail": "Ninguém o acordou em duas semanas."
+      "idleBotDetail": "Ninguém o acordou em duas semanas.",
+      "group": {
+        "count": "{count, plural, one {# cartão} other {# cartões}}",
+        "expand": "Mostrar tudo",
+        "collapse": "Mostrar menos",
+        "more": "{count, plural, one {Mais # não mostrado} other {Mais # não mostrados}}",
+        "mutedEntry": "Dispensado, e este tipo foi desativado."
+      }
     },
     "brief": {
       "title": "Resumo da manhã",
@@ -12960,7 +12668,6 @@
         "loose": "Pontas soltas",
         "yesterday": "Seu dia de ontem"
       },
-      "more": "…e mais {count}",
       "bot": {
         "done": "terminou {count} ({titles})",
         "idle": "não terminou nada",
@@ -13227,7 +12934,17 @@
         "answer": "Responder",
         "drop": "Não precisa mais",
         "stop": "Parar de lembrar",
-        "undo": "Desfazer"
+        "undo": "Desfazer",
+        "withdrawMessage": "Retirar mensagem",
+        "stopWaiting": "Parar de esperar resposta",
+        "noReplyNeeded": "Não precisa responder",
+        "noAnswerNeeded": "Não precisa responder",
+        "stopFollowing": "Parar de acompanhar",
+        "cancelReminder": "Cancelar lembrete",
+        "noNeedToDo": "Não precisa fazer",
+        "wontDo": "Não vou fazer",
+        "remove": "Remover",
+        "giveUp": "Desistir deste trabalho"
       },
       "hint": {
         "doneNext": "Concluído desta vez; depois segue igual: {rule}",
@@ -13286,6 +13003,7 @@
         "stopped": "Você parou o trabalho · {time}",
         "skippedLast": "Você pulou a última vez · {time}",
         "dropped": "Você removeu · {time}",
+        "givenUp": "Você desistiu deste trabalho · {time}",
         "withdrawn": "Você retirou a mensagem para {peer} · {time}",
         "stoppedWaiting": "Você parou de esperar a resposta de {peer} · {time}",
         "agentDone": "{name} concluiu · {time}",

@@ -1,26 +1,12 @@
 "use client"
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
-import {
-  CopyIcon,
-  MessageCircleQuestionMark,
-  ShieldCheck,
-  StickyNote,
-  TextQuote,
-} from "lucide-react"
+import { CopyIcon, ShieldCheck, StickyNote, TextQuote } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { cn, copyTextToClipboard } from "@/lib/utils"
+import { copyTextToClipboard } from "@/lib/utils"
 
 /** Vertical gap between the selection box and the bubble. */
 const GAP = 8
@@ -32,25 +18,6 @@ const FLIP_BELOW_WITHIN = 40
 /** A selection whose box is within this many px of a horizontal container edge
  *  counts as scrolled out of the message area, and the bubble hides. */
 const OUT_OF_VIEW_SLACK = 4
-/** Width of the ask composer card, before the container caps it. */
-const ASK_WIDTH_REM = 32
-
-/**
- * The element directly under `<body>` that holds `node` — the app shell for
- * anything in the page, or a portal's own root for an overlay (menus, the `@`
- * panel, tooltips) the browser hangs off `<body>` instead.
- */
-function bodyChildOf(node: Node | null): Node | null {
-  let current = node
-  while (
-    current &&
-    current.parentNode &&
-    current.parentNode !== document.body
-  ) {
-    current = current.parentNode
-  }
-  return current?.parentNode === document.body ? current : null
-}
 
 /**
  * Where the bubble sits, or why it isn't showing.
@@ -116,15 +83,6 @@ interface SelectionActionBubbleProps {
    */
   onQuote?: (text: string) => void
   /**
-   * Ask a question ABOUT the selection: the "Ask" action swaps the buttons for
-   * what this returns — the host's composer, holding the selection — inside
-   * the bubble. `close` takes the bubble down (and drops the page selection);
-   * the composer calls it once it has handed its draft over, or to abandon it.
-   * Omitted wherever an ask conversation can't be opened, and the action then
-   * isn't offered — same rule as `onQuote`.
-   */
-  renderAskComposer?: (selection: string, close: () => void) => ReactNode
-  /**
    * Keep the selection as a note beside the transcript. Only the canvas has
    * somewhere to put one, so everywhere else omits it and the action isn't
    * offered — same rule as `onQuote`.
@@ -141,9 +99,8 @@ interface SelectionActionBubbleProps {
 
 /**
  * Floating quick-action toolbar for a text selection inside a message
- * transcript: copy the selected text, quote it into the composer, or ask a
- * question about it in an ask conversation — written in a composer the bubble
- * opens in place of its buttons. Every action dismisses the toolbar
+ * transcript: copy or quote the selected text, save it as a note, or check it.
+ * Every action dismisses the toolbar
  * and drops the selection; copy confirms with a toast, since the toolbar it
  * would otherwise confirm on is gone by then.
  *
@@ -156,7 +113,6 @@ export function SelectionActionBubble({
   containerRef,
   isVisible = true,
   onQuote,
-  renderAskComposer,
   onSaveAsNote,
   onCheck,
 }: SelectionActionBubbleProps) {
@@ -169,14 +125,6 @@ export function SelectionActionBubble({
   // last measure, since on touch the tap on "Check" drops the selection
   // before its click.
   const checkFromRef = useRef<Element | null>(null)
-  // The "ask" composer is open. While it is, the toolbar FREEZES: the selection
-  // text is already captured in `state`, and every tracker below stands down.
-  // It has to — focusing the composer collapses the page selection, so a live
-  // tracker would measure nothing and tear the composer down under the user
-  // mid-sentence. The ref is the synchronous copy the document-level handlers
-  // and the frame loop read.
-  const [asking, setAsking] = useState(false)
-  const askingRef = useRef(false)
   // A pointer is down somewhere: the user is (probably) dragging out a
   // selection, so hold the bubble back until they let go.
   const draggingRef = useRef(false)
@@ -191,13 +139,6 @@ export function SelectionActionBubble({
     if (sameState(stateRef.current, next)) return
     stateRef.current = next
     setState(next)
-  }, [])
-
-  /** Close the ask composer and throw away whatever was typed (the composer
-   *  unmounts with it, so the next ask starts fresh). */
-  const closeAsk = useCallback(() => {
-    askingRef.current = false
-    setAsking(false)
   }, [])
 
   const measure = useCallback((): SelectionState => {
@@ -248,18 +189,11 @@ export function SelectionActionBubble({
       minX > maxX ? box.width / 2 : Math.min(Math.max(centre, minX), maxX)
     )
     const top = rect.top - box.top
-    // The ask composer is far taller than the button row: it hangs above the
-    // selection only when it fits there, and below it is kept off the
-    // container's bottom edge, where the panel's overflow-hidden would shear it.
-    const height = askingRef.current
-      ? (bubbleRef.current?.offsetHeight ?? 0)
-      : 0
-    const below = top < Math.max(FLIP_BELOW_WITHIN, height + GAP + EDGE)
-    const floor = askingRef.current
-      ? Math.max(EDGE, box.height - height - EDGE)
-      : box.height - FLIP_BELOW_WITHIN
+    const below = top < FLIP_BELOW_WITHIN
     const y = Math.round(
-      below ? Math.min(rect.bottom - box.top + GAP, floor) : top - GAP
+      below
+        ? Math.min(rect.bottom - box.top + GAP, box.height - FLIP_BELOW_WITHIN)
+        : top - GAP
     )
     return { kind: "visible", text, x, y, below, checkable }
   }, [containerRef])
@@ -270,14 +204,8 @@ export function SelectionActionBubble({
 
     const handleSelectionChange = () => {
       // Mid-drag the selection is still growing and the bubble would chase the
-      // cursor; `pointerup` takes the final reading. While the ask composer is
-      // open the toolbar is frozen — and the very act of focusing its input
-      // fires this with an empty selection.
-      if (
-        draggingRef.current ||
-        pressedInsideRef.current ||
-        askingRef.current
-      ) {
+      // cursor; `pointerup` takes the final reading.
+      if (draggingRef.current || pressedInsideRef.current) {
         return
       }
       apply(measure())
@@ -293,21 +221,8 @@ export function SelectionActionBubble({
         if ((event.button ?? 0) === 0) pressedInsideRef.current = true
         return
       }
-      // The composer's own overlays — its `@` panel, the mode menu, a tooltip —
-      // are portalled to `<body>`, outside the bubble: a press in one of them
-      // is still the user working in the composer, never a dismissal.
-      if (
-        askingRef.current &&
-        event.target instanceof Node &&
-        bodyChildOf(event.target) !== bodyChildOf(containerRef.current)
-      ) {
-        return
-      }
       pressedInsideRef.current = false
       draggingRef.current = true
-      // A press anywhere else in the page is the dismissal gesture for the ask
-      // composer too — it abandons the question, same as pressing Escape.
-      closeAsk()
       apply(NO_SELECTION)
     }
     const handlePointerUp = (event: PointerEvent) => {
@@ -316,7 +231,7 @@ export function SelectionActionBubble({
       // The browser finalises the selection after dispatching pointerup (a
       // double/triple click in particular), so read it on the next task.
       window.setTimeout(() => {
-        if (draggingRef.current || askingRef.current) return
+        if (draggingRef.current) return
         apply(measure())
       }, 0)
     }
@@ -350,30 +265,24 @@ export function SelectionActionBubble({
       document.removeEventListener("pointercancel", handlePointerCancel, true)
       document.removeEventListener("click", handleClick, true)
     }
-  }, [apply, closeAsk, containerRef, measure])
+  }, [apply, containerRef, measure])
 
   // Keep the bubble glued to the selection while anything moves it: thread
   // scrolling, the window resizing, a sidebar animating, or new streamed content
   // reflowing the transcript above it. None of those fire `selectionchange`, and
   // a scroll listener alone misses the reflow cases — a frame loop covers them
-  // all while the transcript and its selection can be moved. Hidden tabs and
-  // the frozen Ask composer have no position to track.
+  // all while the transcript and its selection can be moved. Hidden tabs have
+  // no position to track.
   const live = state.kind !== "none"
   useEffect(() => {
-    if (!live || !isVisible || asking) return
+    if (!live || !isVisible) return
     let frame = requestAnimationFrame(function tick() {
       frame = requestAnimationFrame(tick)
-      if (
-        draggingRef.current ||
-        pressedInsideRef.current ||
-        askingRef.current
-      ) {
-        return
-      }
+      if (draggingRef.current || pressedInsideRef.current) return
       apply(measure())
     })
     return () => cancelAnimationFrame(frame)
-  }, [live, isVisible, asking, apply, measure])
+  }, [live, isVisible, apply, measure])
 
   // The action handlers read the selection through `stateRef` rather than
   // `state`, so they stay referentially stable while the frame loop repositions
@@ -388,10 +297,9 @@ export function SelectionActionBubble({
    */
   const dismiss = useCallback(() => {
     pressedInsideRef.current = false
-    closeAsk()
     window.getSelection()?.removeAllRanges()
     apply(NO_SELECTION)
-  }, [apply, closeAsk])
+  }, [apply])
 
   const handleCopy = useCallback(() => {
     const current = stateRef.current
@@ -434,82 +342,20 @@ export function SelectionActionBubble({
     dismiss()
   }, [onQuote, dismiss])
 
-  /**
-   * Swap the buttons for the ask composer. `askingRef` is set synchronously
-   * (not just via state) because the frame loop and the document handlers read
-   * it, and the very next thing that happens is the composer taking focus —
-   * which collapses the page selection and would otherwise dismiss us.
-   */
-  const handleAskOpen = useCallback(() => {
-    if (stateRef.current.kind !== "visible" || !renderAskComposer) return
-    pressedInsideRef.current = false
-    askingRef.current = true
-    setAsking(true)
-  }, [renderAskComposer])
-
-  // Re-clamp for the composer's (much larger) box. This is the last
-  // measurement the toolbar takes before it freezes, so getting it wrong here
-  // strands the composer hanging over the container edge, where the panel's
-  // overflow-hidden shears it. A layout effect, so it lands before the
-  // composer takes focus (which collapses the page selection `measure` reads)
-  // and before the first paint at the button row's position.
-  //
-  // A measurement that no longer finds the selection is DISCARDED rather than
-  // applied: on touch there is no mousedown to preventDefault, so the tap that
-  // opened the composer has already dropped the selection — applying that would
-  // unmount the composer the user is about to type into.
-  useLayoutEffect(() => {
-    if (!asking) return
-    const next = measure()
-    if (next.kind === "visible") apply(next)
-  }, [apply, asking, measure])
-
   if (state.kind !== "visible") return null
 
   return (
     <div
       ref={bubbleRef}
-      role={asking ? "dialog" : "toolbar"}
-      aria-label={asking ? t("selectionAsk") : t("selectionActions")}
-      className={cn(
-        "absolute z-30 border border-border bg-popover shadow-md",
-        asking
-          ? // Capped against the container (the bubble's containing block) so
-            // a narrow tiled column shrinks the composer instead of the
-            // panel's overflow-hidden shearing it off; the button row is left
-            // to size itself, where a cap would squeeze labels.
-            "max-w-[calc(100%-1rem)] rounded-2xl p-1.5"
-          : "flex items-center gap-0.5 rounded-full p-0.5 select-none"
-      )}
+      role="toolbar"
+      aria-label={t("selectionActions")}
+      className="absolute z-30 flex items-center gap-0.5 rounded-full border border-border bg-popover p-0.5 shadow-md select-none"
       style={{
         left: state.x,
         top: state.y,
         transform: `translate(-50%, ${state.below ? "0" : "-100%"})`,
-        width: asking ? `${ASK_WIDTH_REM}rem` : undefined,
       }}
-      // Keep the selection (and the page's focus) intact while a button is
-      // pressed. Without this the press collapses the selection, the resulting
-      // `selectionchange` tears the toolbar down, and the button unmounts before
-      // its `click` is ever dispatched — the action would simply never run.
-      //
-      // The ask composer is the exception: it NEEDS the default (focus, caret
-      // placement, drag-selecting what you typed), and by then the toolbar is
-      // frozen and no longer cares about the page selection.
-      onMouseDown={(event) => {
-        if (asking) return
-        event.preventDefault()
-      }}
-      // Escape abandons the question — unless something inside the composer
-      // (its `@` or `/` panel) already took it for itself. Swallowed either
-      // way while asking: the conversation pane and any surrounding overlay
-      // treat Escape as their own dismissal.
-      onKeyDown={(event) => {
-        if (!asking || event.key !== "Escape") return
-        event.stopPropagation()
-        if (event.defaultPrevented || event.nativeEvent.isComposing) return
-        event.preventDefault()
-        dismiss()
-      }}
+      onMouseDown={(event) => event.preventDefault()}
       // Touch/pen presses arm the conversation panel's long-press context menu.
       // Stop them here so a slow tap on a bubble button doesn't pop that menu.
       onPointerDown={(event) => {
@@ -517,70 +363,52 @@ export function SelectionActionBubble({
       }}
       onContextMenu={(event) => event.stopPropagation()}
     >
-      {asking && renderAskComposer ? (
-        renderAskComposer(state.text, dismiss)
-      ) : (
-        <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={handleCopy}
-            aria-label={t("selectionCopy")}
-          >
-            <CopyIcon />
-            {t("selectionCopy")}
-          </Button>
-          {onQuote && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={handleQuote}
-              aria-label={t("selectionQuote")}
-            >
-              <TextQuote />
-              {t("selectionQuote")}
-            </Button>
-          )}
-          {onSaveAsNote && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={handleSaveAsNote}
-              aria-label={t("selectionSaveAsNote")}
-            >
-              <StickyNote />
-              {t("selectionSaveAsNote")}
-            </Button>
-          )}
-          {renderAskComposer && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={handleAskOpen}
-              aria-label={t("selectionAsk")}
-            >
-              <MessageCircleQuestionMark />
-              {t("selectionAsk")}
-            </Button>
-          )}
-          {onCheck && state.checkable && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={handleCheck}
-              aria-label={tCheck("selection")}
-              data-check-selection
-            >
-              <ShieldCheck />
-              {tCheck("selection")}
-            </Button>
-          )}
-        </>
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        onClick={handleCopy}
+        aria-label={t("selectionCopy")}
+      >
+        <CopyIcon />
+        {t("selectionCopy")}
+      </Button>
+      {onQuote && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={handleQuote}
+          aria-label={t("selectionQuote")}
+        >
+          <TextQuote />
+          {t("selectionQuote")}
+        </Button>
+      )}
+      {onSaveAsNote && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={handleSaveAsNote}
+          aria-label={t("selectionSaveAsNote")}
+        >
+          <StickyNote />
+          {t("selectionSaveAsNote")}
+        </Button>
+      )}
+      {onCheck && state.checkable && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={handleCheck}
+          aria-label={tCheck("selection")}
+          data-check-selection
+        >
+          <ShieldCheck />
+          {tCheck("selection")}
+        </Button>
       )}
     </div>
   )

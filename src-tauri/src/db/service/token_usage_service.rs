@@ -414,6 +414,10 @@ pub async fn list_sync_candidates(
             token_usage_sync::Relation::Conversation.def(),
         )
         .filter(conversation::Column::DeletedAt.is_null())
+        // 旁问转录是从来源会话整体分叉出来的，前缀的 usage 已经算在来源会话上；
+        // 再按旁问行同步一次会把同一笔消耗重复计入。旁问自身新增的回合也随之
+        // 不计入统计；若要精确到增量，需要记录分叉点再做差。
+        .filter(conversation::Column::ReadonlyAskPolicy.is_null())
         .order_by_desc(conversation::Column::UpdatedAt)
         .into_model::<SyncCandidate>()
         .all(conn)
@@ -501,6 +505,33 @@ pub async fn mark_stale_for_reparse(
         .exec(conn)
         .await?;
     Ok(())
+}
+
+/// Start a rebuild under new fact accounting: every conversation marked for
+/// re-parse (as [`mark_stale_for_reparse`] marks one) and `schema_key` set to
+/// `schema_version`, in one transaction. The rebuild is then the ordinary
+/// stale-only pass, and each conversation leaves the set as its parse lands —
+/// a pass cut short (the app quit halfway) resumes at the rest, not from the
+/// start. Returns how many were marked.
+pub async fn begin_fact_rebuild(
+    conn: &DatabaseConnection,
+    schema_key: &str,
+    schema_version: &str,
+) -> Result<u64, DbError> {
+    use sea_orm::sea_query::Expr;
+    let txn = conn.begin().await?;
+    let marked = token_usage_sync::Entity::update_many()
+        .col_expr(
+            token_usage_sync::Column::SourceUpdatedAt,
+            Expr::value(force_reparse_marker()),
+        )
+        .exec(&txn)
+        .await?
+        .rows_affected;
+    crate::db::service::app_metadata_service::upsert_value(&txn, schema_key, schema_version)
+        .await?;
+    txn.commit().await?;
+    Ok(marked)
 }
 
 /// Accept a transcript that is gone for good: keep the recorded facts, advance

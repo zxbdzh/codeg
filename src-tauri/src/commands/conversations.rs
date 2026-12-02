@@ -1600,7 +1600,17 @@ pub(crate) async fn get_folder_conversation_with_text(
         // The session file is wherever the agent's launch environment put it:
         // a `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/… in its settings moves it out of
         // the default directory codeg's own environment names.
-        let agent_env = agent_setting_service::load_agent_env(conn, at).await;
+        let agent_env = if summary.readonly_ask == Some(true) {
+            use sea_orm::EntityTrait;
+            let home = conversation::Entity::find_by_id(conversation_id).one(conn).await
+                .map_err(crate::db::error::DbError::from)?
+                .and_then(|row| row.readonly_ask_request_id)
+                .as_deref().and_then(crate::acp::readonly_ask::history_home)
+                .ok_or_else(|| AppCommandError::not_found("Read-only side question history"))?;
+            crate::parsers::AgentEnv::from_overrides([("CLAUDE_CONFIG_DIR".into(), home.to_string_lossy().into_owned())].into())
+        } else {
+            agent_setting_service::load_agent_env(conn, at).await
+        };
         tokio::task::spawn_blocking(move || -> Result<_, AppCommandError> {
             let parser = crate::parsers::build_agent_parser_with_text(at, &agent_env, text);
             match parser.get_conversation(&eid) {
@@ -3605,6 +3615,7 @@ mod tests {
             agent_type: AgentType::Codex,
             status: status.into(),
             kind: conversation::ConversationKind::Delegate,
+            readonly_ask: None,
             model: None,
             git_branch: None,
             external_id: None,
@@ -5187,7 +5198,7 @@ mod tests {
             agent_setting_service::AgentSettingsUpdate {
                 enabled: true,
                 env_json: Some(env_json.to_string()),
-                model_provider_id: None,
+                binding: crate::db::service::agent_setting_service::ProviderBindingColumns::none(),
             },
         )
         .await
@@ -8095,6 +8106,7 @@ mod tests {
                 agent_type: AgentType::ClaudeCode,
                 status: "completed".into(),
                 kind: crate::db::entities::conversation::ConversationKind::Regular,
+                readonly_ask: None,
                 model: None,
                 git_branch: None,
                 external_id: None,

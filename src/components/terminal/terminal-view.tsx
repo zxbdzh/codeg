@@ -149,9 +149,8 @@ export function TerminalView({
   // it just opened (and its focus) to reattach to the very same PTY.
   const spawnOnMissingRef = useRef(spawnOnMissingProp)
   const reuseCompletedRef = useRef(reuseCompletedProp)
-  // Link clicks route through the app's link decision (built-in browser vs
-  // system browser, ⌘/Ctrl inverts). xterm's default handler is a bare
-  // `window.open`, which the desktop webview turns into a dead click.
+  // External URLs open through the system handler; xterm's bare window.open
+  // does not work in the desktop webview.
   const openUrlTarget = useOpenUrlTarget()
   const openUrlTargetRef = useRef(openUrlTarget)
   // A link click held for the action menu (optional, off by default): the
@@ -299,7 +298,7 @@ export function TerminalView({
           setLinkClick({ url: uri, x: event.clientX, y: event.clientY })
           return
         }
-        openUrlTargetRef.current(uri, { source: "terminal", modifier })
+        openUrlTargetRef.current(uri)
       })
 
       const term = new Terminal({
@@ -907,12 +906,9 @@ export function TerminalView({
       </div>
       <TerminalLinkMenu
         click={linkClick}
-        onChoose={(url, target) => {
+        onChoose={(url) => {
           setLinkClick(null)
-          openUrlTargetRef.current(url, {
-            source: "terminal",
-            forceTarget: target,
-          })
+          openUrlTargetRef.current(url)
         }}
         onClose={() => {
           setLinkClick(null)

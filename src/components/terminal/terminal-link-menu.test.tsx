@@ -19,7 +19,7 @@ import {
 } from "./terminal-link-menu"
 
 function renderMenu(props: {
-  onChoose?: (url: string, target: "builtin" | "system") => void
+  onChoose?: (url: string) => void
   onClose?: () => void
 }) {
   const onChoose = props.onChoose ?? vi.fn()
@@ -76,18 +76,17 @@ describe("TerminalLinkMenu", () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it("offers the three actions at the click point and reports the choice", () => {
-    const { onChoose } = renderMenu({})
+  it("offers system-browser and copy actions at the click point", () => {
+    renderMenu({})
     const anchor = document.querySelector<HTMLElement>(
       "[data-terminal-link-anchor]"
     )
     expect(anchor?.style.left).toBe("40px")
     expect(anchor?.style.top).toBe("60px")
 
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "Open in built-in browser" })
-    )
-    expect(onChoose).toHaveBeenCalledWith("https://example.com/a", "builtin")
+    expect(
+      screen.queryByRole("menuitem", { name: "Open in built-in browser" })
+    ).toBeNull()
   })
 
   it("closes after a choice, so the caller can hand focus back", () => {
@@ -95,7 +94,7 @@ describe("TerminalLinkMenu", () => {
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Open in system browser" })
     )
-    expect(onChoose).toHaveBeenCalledWith("https://example.com/a", "system")
+    expect(onChoose).toHaveBeenCalledWith("https://example.com/a")
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -104,7 +103,7 @@ describe("TerminalLinkMenu", () => {
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Open in system browser" })
     )
-    expect(onChoose).toHaveBeenCalledWith("https://example.com/a", "system")
+    expect(onChoose).toHaveBeenCalledWith("https://example.com/a")
   })
 
   it("copies the link without opening it", () => {

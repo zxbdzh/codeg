@@ -30,7 +30,6 @@ import {
   browserDocSetMode,
   browserReload,
 } from "@/lib/browser/browser-api"
-import { getBrowserPrefs } from "@/lib/browser/browser-prefs"
 import {
   browserWorkspaceTabId,
   setBrowserTabNotice,
@@ -102,16 +101,7 @@ export function DocGuestPreview({
   const storeKey = browserWorkspaceTabId(backendId)
   const state = useBrowserTabState(storeKey)
   const doc = useDocGuestState(storeKey)
-  // Notices about an address this preview refused to follow. The store's
-  // other kinds — a tab losing the sharing it was given, either way it can
-  // lose it — cannot reach a document guest: it shows a local file, and a
-  // local file has no origin to tie a grant to, so one is never made here in
-  // the first place.
-  const raw = useBrowserTabNotice(storeKey)
-  const notice =
-    raw?.kind === "agent-grant-lost" || raw?.kind === "agent-grant-replaced"
-      ? null
-      : raw
+  const notice = useBrowserTabNotice(storeKey)
   const openUrlTarget = useOpenUrlTarget()
   const [switching, setSwitching] = useState(false)
   const [dismissedReset, setDismissedReset] = useState<DocReset | null>(null)
@@ -124,7 +114,6 @@ export function DocGuestPreview({
         path,
         root,
         bounds,
-        devtools: getBrowserPrefs().devtools,
       }).then((result) => {
         setDocGuestState(result.doc)
         return result.state
@@ -313,9 +302,7 @@ export function DocGuestPreview({
           text={
             notice.kind === "navigation-blocked" && notice.reason === "download"
               ? t("downloadRefused")
-              : notice.reason === "external" ||
-                  (notice.kind === "popup-denied" &&
-                    /^https?:/i.test(notice.url))
+              : notice.reason === "external"
                 ? t("externalLink", {
                     host: displayHostPort(notice.url) ?? notice.url,
                   })
@@ -323,14 +310,11 @@ export function DocGuestPreview({
           }
           onDismiss={() => setBrowserTabNotice(storeKey, null)}
         >
-          {notice.reason === "external" ||
-          (notice.kind === "popup-denied" && /^https?:/i.test(notice.url)) ? (
+          {notice.reason === "external" ? (
             <NoticeAction
               label={t("openLink")}
               onClick={() => {
-                // The same decision every link in the app takes: the user's
-                // default for the editor, site rules included.
-                openUrlTarget(notice.url, { source: "editor" })
+                openUrlTarget(notice.url)
                 setBrowserTabNotice(storeKey, null)
               }}
             />

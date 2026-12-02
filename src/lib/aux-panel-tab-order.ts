@@ -23,9 +23,8 @@ const ORDER_KEY = "workspace:right-sidebar-tab-order"
  * The last four are the project's own work, read off the folder the active
  * conversation belongs to: its automations, its task board, and its
  * repository's issues and pull (merge) requests. They follow Commits, so a
- * rail stored before they existed keeps its own order and gains them as one
- * block right after Commits, wherever it was dragged to (see
- * `parseAuxTabOrder`).
+ * `side_question` is intentionally no longer listed: `parseAuxTabOrder` drops
+ * that stale value from persisted orders and fills the remaining permutation.
  */
 export const AUX_PANEL_TABS = [
   "session_details",

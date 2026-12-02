@@ -29,12 +29,6 @@ import {
   useAcpEvent,
 } from "@/contexts/acp-connections-context"
 import { ActivityLiveProvider } from "@/components/message/activity/activity-live-context"
-import {
-  SelectionAskComposer,
-  type SelectionAskLiveSelectors,
-} from "@/components/message/selection-ask-composer"
-import { formatConversationTitle } from "@/lib/conversation-title"
-import { useAskConversationDrawerStore } from "@/stores/ask-conversation-drawer-store"
 import { useAcpAgents } from "@/hooks/use-acp-agents"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
@@ -294,7 +288,6 @@ const ConversationTabView = memo(function ConversationTabView({
   const sharedT = useTranslations("Folder.chat.shared")
   const tMessageList = useTranslations("Folder.chat.messageList")
   const tAsyncTasks = useTranslations("Folder.chat.asyncTasks")
-  const tAskConversations = useTranslations("Folder.askConversations")
   const refreshConversations = useAppWorkspaceStore(
     (s) => s.refreshConversations
   )
@@ -2163,83 +2156,6 @@ const ConversationTabView = memo(function ConversationTabView({
     setComposerInject({ text: quoted, mode: "append" })
   }, [])
 
-  /**
-   * "Ask about this selection": the selection bubble opens this conversation's
-   * own composer kind, holding the selection as a quote and a mention of this
-   * conversation, and sending it opens an ASK CONVERSATION in the side drawer —
-   * a separate conversation rather than another turn here, so a side question
-   * neither derails nor pollutes the thread the user is reading. It is linked
-   * to this one, listed under its Session Details rather than in the sidebar.
-   *
-   * The ask starts on THIS conversation's agent — the answer is usually a
-   * continuation of what that agent just said — but the composer lets the user
-   * pick another, and that agent's settings, as the new-task dialog does. It
-   * runs in this conversation's folder, and needs a persisted row: that is
-   * what the mention names and what the ask is linked to.
-   */
-  // Depends on primitives, not the folder OBJECT: branch polling rewrites that
-  // row regularly, and the render prop has to stay referentially stable (it is
-  // a MessageListView prop).
-  const askFolderId = folder?.id ?? null
-  const askMainTitle = ownTab?.title ?? null
-  const askLive = useMemo<SelectionAskLiveSelectors>(
-    () => ({
-      availableCommands: connectionCommands,
-      promptCapabilities: conn.promptCapabilities,
-    }),
-    [conn.promptCapabilities, connectionCommands]
-  )
-  const openAskDrawer = useAskConversationDrawerStore((s) => s.openNew)
-  const canAskSelection =
-    askFolderId != null &&
-    workingDirForConnection != null &&
-    dbConversationId != null
-  const renderAskComposer = useCallback(
-    (selected: string, close: () => void) => {
-      if (askFolderId == null || dbConversationId == null) return null
-      return (
-        <SelectionAskComposer
-          selection={selected}
-          mention={{
-            conversationId: dbConversationId,
-            label:
-              formatConversationTitle(askMainTitle).trim() ||
-              `#${dbConversationId}`,
-          }}
-          defaultAgentType={selectedAgent}
-          live={askLive}
-          defaultPath={workingDirForConnection}
-          onClose={close}
-          onSubmit={(draft, pick) => {
-            const opened = openAskDrawer({
-              parentConversationId: dbConversationId,
-              agentType: pick.agentType,
-              folderId: askFolderId,
-              workingDir: workingDirForConnection ?? null,
-              initialSend: { draft, modeId: pick.modeId },
-              configValues: pick.configValues,
-            })
-            // The drawer still holds another ask's unsent first message:
-            // keep this one in the bubble rather than dropping either.
-            if (opened) close()
-            else toast.warning(tAskConversations("pendingFirstMessage"))
-            return opened
-          }}
-        />
-      )
-    },
-    [
-      askFolderId,
-      askLive,
-      askMainTitle,
-      dbConversationId,
-      openAskDrawer,
-      selectedAgent,
-      tAskConversations,
-      workingDirForConnection,
-    ]
-  )
-
   const canShowDetailErrorActions =
     hasPersistedConversation && dbConversationId != null && !!folder
   const handleReloadDetail = useCallback(() => {
@@ -2567,10 +2483,6 @@ const ConversationTabView = memo(function ConversationTabView({
           onQuoteSelection={
             composerAvailable ? handleQuoteSelection : undefined
           }
-          // Asking opens its own conversation, so it needs a folder to open it in
-          // rather than a usable composer here — a transcript whose composer is
-          // blocked (session/load failure) can still spawn the question elsewhere.
-          renderAskComposer={canAskSelection ? renderAskComposer : undefined}
           // The ask drawer is mounted beside this transcript (below): a
           // check's conversation opens in it.
           checksOpenInDrawer
@@ -3049,6 +2961,7 @@ export function ConversationDetailPanel() {
   // Narrow: only the drop-TARGET group id (for the shell highlight ring) — the
   // per-frame x/y writes during a drag never re-render the panel.
   const dragOverGroupId = useTabStore((s) => s.tabDrag?.overGroupId ?? null)
+
   const {
     openNewConversationTab,
     closeTab,

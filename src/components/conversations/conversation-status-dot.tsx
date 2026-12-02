@@ -48,13 +48,16 @@ export function ConversationStatusDot({
   children,
   attention,
 }: ConversationStatusDotProps) {
-  // 优先级：等待你回答 > pane 等待 > 会话状态。前面的信息更具体，
-  // 一个正在等你回答的会话可能同时处于 running，不能画成运行色。
+  // 优先级：等待你回答 > pane 等待 > 运行中 > 会话状态。前面的信息更具体，
+  // 一个正在等你回答的会话可能同时处于 running，不能画成运行色；后台任务还在
+  // 跑时会话状态可能已经落到 pending_review，圆点仍要说“还在工作”。
   const colorClass = attention
     ? ATTENTION_COLOR
     : activity === "waiting"
       ? "bg-orange-500"
-      : (status && STATUS_COLORS[status]) || FALLBACK_COLOR
+      : activity === "running"
+        ? STATUS_COLORS.in_progress
+        : (status && STATUS_COLORS[status]) || FALLBACK_COLOR
   return (
     <span
       // 种类落在 DOM 上，测试（以及将来可能的 CSS）无需读颜色就能区分三种等待。

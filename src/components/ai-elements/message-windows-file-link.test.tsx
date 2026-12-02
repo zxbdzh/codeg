@@ -31,6 +31,8 @@ vi.mock("@/lib/platform", () => ({
 vi.mock("@/lib/transport", () => ({
   isDesktop: mocks.isDesktop,
   getActiveRemoteConnectionId: mocks.getActiveRemoteConnectionId,
+  isRemoteDesktopMode: () =>
+    mocks.isDesktop() && mocks.getActiveRemoteConnectionId() !== null,
 }))
 
 vi.mock("@/contexts/active-folder-context", () => ({

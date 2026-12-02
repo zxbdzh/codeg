@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl"
 import { toast } from "sonner"
 import { Unlink } from "lucide-react"
 import { AgentIcon } from "@/components/agent-icon"
+import { LiveTranscriptView } from "@/components/message/live-transcript-view"
 import { CanvasConversationSurface } from "@/components/canvas/canvas-conversation-surface"
 import { ConversationStatusDot } from "@/components/conversations/conversation-status-dot"
 import {
@@ -267,7 +268,7 @@ function AskDrawerBody({ target }: { target: AskConversationDrawerTarget }) {
             ? tCheck("drawerDescription")
             : t("drawerDescription")}
         </DrawerDescription>
-        {listed && (
+        {listed && !listed.readonly_ask && !target.readonly && (
           <button
             type="button"
             className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
@@ -279,20 +280,29 @@ function AskDrawerBody({ target }: { target: AskConversationDrawerTarget }) {
           </button>
         )}
       </div>
-      <CanvasConversationSurface
-        contextKey={contextKey}
-        conversationId={mountConversationId}
-        agentType={agentType}
-        draftTarget={draftTarget}
-        createDraftConversation={createDraftConversation}
-        initialSend={initialSend}
-        onInitialSendConsumed={handleInitialSendConsumed}
-        onCreatingChange={handleCreatingChange}
-        folderPickerOverride={folderPickerOverride}
-        checksOpenInDrawer
-        isActive
-        className="min-h-0 flex-1"
-      />
+      {target.readonly && mountConversationId != null ? (
+        // 复用不创建连接的历史查看器，避免旧只读记录落入可写聊天界面。
+        <LiveTranscriptView
+          conversationId={mountConversationId}
+          connectionId={null}
+          agentType={agentType}
+        />
+      ) : (
+        <CanvasConversationSurface
+          contextKey={contextKey}
+          conversationId={mountConversationId}
+          agentType={agentType}
+          draftTarget={draftTarget}
+          createDraftConversation={createDraftConversation}
+          initialSend={initialSend}
+          onInitialSendConsumed={handleInitialSendConsumed}
+          onCreatingChange={handleCreatingChange}
+          folderPickerOverride={folderPickerOverride}
+          checksOpenInDrawer
+          isActive
+          className="min-h-0 flex-1"
+        />
+      )}
     </div>
   )
 }

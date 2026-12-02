@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 // between the SRN account's head and its sign-in row (`status-bar-srn.tsx`),
 // opened from the account's trigger — the routes, then, after a divider, the
 // launch group: "Open project", "Open remote workspace" (desktop), "Open
-// local workspace" (a remote workspace window), then "Open browser tab" and
+// local workspace" (a remote workspace window), and
 // "Show pet" (desktop). The menu is a thin router over existing entry points,
 // so every one of them is stubbed: the test's job is to prove each row reaches
 // the right door (and that the desktop-only rows disappear off the desktop),
@@ -27,15 +27,9 @@ const mocks = vi.hoisted(() => {
     openRemoteWorkspace: vi.fn(() => Promise.resolve()),
     listRemoteWorkspaceConnections: vi.fn(() => Promise.resolve(connections)),
     setRoute: vi.fn(),
-    openConversations: vi.fn(),
-    openBrowserTab: vi.fn(() => "browser:new"),
     toastError: vi.fn(),
   }
 })
-
-// The built-in browser row is gated on the backend's own answer, not on the
-// platform, so the test drives that answer directly.
-let browserAvailable = true
 
 let desktop = true
 // A desktop window bound to a remote server, as opposed to the local `main`.
@@ -71,19 +65,7 @@ vi.mock("@/contexts/workbench-route-context", () => ({
   useWorkbenchRoute: () => ({
     routeId: "conversations",
     setRoute: mocks.setRoute,
-    openConversations: mocks.openConversations,
   }),
-}))
-
-vi.mock("@/contexts/workspace-context", () => ({
-  useOptionalWorkspaceActions: () => ({
-    openBrowserTab: mocks.openBrowserTab,
-  }),
-}))
-
-vi.mock("@/lib/browser/use-browser-capabilities", () => ({
-  useBrowserCapabilities: () =>
-    browserAvailable ? { available: true } : { available: false },
 }))
 
 // Dialogs render nothing until opened and drag in large trees; the menu only
@@ -195,7 +177,6 @@ const PA_ROW = "Personal agentBeta"
 beforeEach(() => {
   desktop = true
   remoteWindow = false
-  browserAvailable = true
   vi.clearAllMocks()
 })
 
@@ -238,7 +219,6 @@ describe("Quick actions, in the status bar's account menu", () => {
       "—",
       "Open project",
       "Open remote workspace",
-      "Open browser tab",
       "Show pet",
       "—",
       "Sign in to SRN",
@@ -249,11 +229,9 @@ describe("Quick actions, in the status bar's account menu", () => {
       expect(row).toHaveAttribute("aria-expanded", "false")
     }
     // The window-level extras are plain rows: the old "More" submenu is gone.
-    for (const name of ["Open browser tab", "Show pet"]) {
-      expect(screen.getByRole("menuitem", { name })).not.toHaveAttribute(
-        "aria-haspopup"
-      )
-    }
+    expect(
+      screen.getByRole("menuitem", { name: "Show pet" })
+    ).not.toHaveAttribute("aria-haspopup")
     expect(screen.queryByRole("menuitem", { name: "More" })).toBeNull()
     // Their rows are not in the top level until opened; the old "Workspace"
     // submenu is gone.
@@ -362,39 +340,6 @@ describe("Quick actions, in the status bar's account menu", () => {
     }
   )
 
-  it("opens a blank browser tab, returning to the conversations route first", async () => {
-    await mountAndOpen()
-    await clickItem("Open browser tab")
-
-    // The file column that holds browser tabs only exists on the conversations
-    // route, so the route swap has to happen too — otherwise the tab opens
-    // behind whichever full-page route is covering the workspace.
-    expect(mocks.openConversations).toHaveBeenCalled()
-    expect(mocks.openBrowserTab).toHaveBeenCalledWith("about:blank")
-    // The whole menu closed with it.
-    expect(screen.queryByRole("menu")).toBeNull()
-  })
-
-  it("hides the browser action on desktop when the native capability is unavailable", async () => {
-    browserAvailable = false
-    await mountAndOpen()
-
-    expect(
-      screen.queryByRole("menuitem", { name: "Open browser tab" })
-    ).toBeNull()
-    expect(screen.getByRole("menuitem", { name: "Open project" })).toBeVisible()
-  })
-
-  it("keeps the browser action in web mode while capability detection is unavailable", async () => {
-    desktop = false
-    browserAvailable = false
-    await mountAndOpen()
-
-    expect(
-      screen.getByRole("menuitem", { name: "Open browser tab" })
-    ).toBeVisible()
-  })
-
   it("has no Search row — that button is always visible in the chrome", async () => {
     await mountAndOpen()
     // Every other entry here is a fallback for a home that disappears with the
@@ -420,7 +365,7 @@ describe("Quick actions, in the status bar's account menu", () => {
     ).toBeNull()
   })
 
-  it("opens a browser tab in web mode while hiding the desktop-only rows", async () => {
+  it("hides the desktop-only rows in web mode", async () => {
     desktop = false
     await mountAndOpen()
 
@@ -435,7 +380,6 @@ describe("Quick actions, in the status bar's account menu", () => {
       HARNESS_ROW,
       "—",
       "Open project",
-      "Open browser tab",
       "—",
       "Sign in to SRN",
     ])
@@ -449,11 +393,6 @@ describe("Quick actions, in the status bar's account menu", () => {
     expect(screen.queryByText("Open local workspace")).toBeNull()
     expect(screen.queryByRole("menuitem", { name: "Show pet" })).toBeNull()
     expect(mocks.listRemoteWorkspaceConnections).not.toHaveBeenCalled()
-
-    await userEvent.keyboard("{ArrowLeft}")
-    await clickItem("Open browser tab")
-    expect(mocks.openConversations).toHaveBeenCalledOnce()
-    expect(mocks.openBrowserTab).toHaveBeenCalledWith("about:blank")
   })
 
   it("offers the local workspace from a remote workspace window, as a row of its own beside the remote one", async () => {
@@ -469,7 +408,6 @@ describe("Quick actions, in the status bar's account menu", () => {
       "Open project",
       "Open remote workspace",
       "Open local workspace",
-      "Open browser tab",
       "Show pet",
       "Sign in to SRN",
     ])

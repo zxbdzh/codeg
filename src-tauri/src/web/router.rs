@@ -147,14 +147,6 @@ pub fn build_router_with_srn(
             post(handlers::session_info::set_session_info_settings),
         )
         .route(
-            "/get_browser_tools_settings",
-            post(handlers::browser_tools::get_browser_tools_settings),
-        )
-        .route(
-            "/set_browser_tools_settings",
-            post(handlers::browser_tools::set_browser_tools_settings),
-        )
-        .route(
             "/get_computer_tools_settings",
             post(handlers::computer_tools::get_computer_tools_settings),
         )
@@ -448,6 +440,26 @@ pub fn build_router_with_srn(
             post(handlers::personal_agent::personal_agent_cancel),
         )
         .route(
+            "/personal_agent_message_nudge",
+            post(handlers::personal_agent::personal_agent_message_nudge),
+        )
+        .route(
+            "/personal_agent_pr_merge",
+            post(handlers::personal_agent::personal_agent_pr_merge),
+        )
+        .route(
+            "/personal_agent_dispatch_hand",
+            post(handlers::personal_agent::personal_agent_dispatch_hand),
+        )
+        .route(
+            "/personal_agent_work_retry",
+            post(handlers::personal_agent::personal_agent_work_retry),
+        )
+        .route(
+            "/personal_agent_cancel_turn",
+            post(handlers::personal_agent::personal_agent_cancel_turn),
+        )
+        .route(
             "/personal_agent_stop_all",
             post(handlers::personal_agent::personal_agent_stop_all),
         )
@@ -514,6 +526,14 @@ pub fn build_router_with_srn(
         .route(
             "/personal_agent_activity",
             post(handlers::personal_agent::personal_agent_activity),
+        )
+        .route(
+            "/personal_agent_activity_dismiss",
+            post(handlers::personal_agent::personal_agent_activity_dismiss),
+        )
+        .route(
+            "/personal_agent_notice_ignore",
+            post(handlers::personal_agent::personal_agent_notice_ignore),
         )
         .route(
             "/notification_prefs_sync",
@@ -1501,14 +1521,6 @@ pub fn build_router_with_srn(
             post(handlers::acp::acp_clear_binary_cache),
         )
         .route(
-            "/acp_scan_leaked_temp",
-            post(handlers::acp::acp_scan_leaked_temp),
-        )
-        .route(
-            "/acp_reclaim_leaked_temp",
-            post(handlers::acp::acp_reclaim_leaked_temp),
-        )
-        .route(
             "/acp_update_agent_preferences",
             post(handlers::acp::acp_update_agent_preferences),
         )
@@ -1575,10 +1587,6 @@ pub fn build_router_with_srn(
         .route(
             "/acp_validate_pi_command",
             post(handlers::acp::acp_validate_pi_command),
-        )
-        .route(
-            "/acp_sync_antigravity_settings",
-            post(handlers::acp::acp_sync_antigravity_settings),
         )
         .route(
             "/acp_antigravity_login_start",
@@ -1848,19 +1856,6 @@ pub fn build_router_with_srn(
             post(handlers::custom_skills::custom_delete_skills),
         )
         // ─── Office tools ───
-        // ─── Web-mode port bridge (dev servers on the host, shown in an iframe) ───
-        .route(
-            "/browser_bridge_status",
-            post(handlers::browser_bridge::browser_bridge_status),
-        )
-        .route(
-            "/browser_bridge_open",
-            post(handlers::browser_bridge::browser_bridge_open),
-        )
-        .route(
-            "/browser_bridge_close",
-            post(handlers::browser_bridge::browser_bridge_close),
-        )
         .route(
             "/officecli_detect",
             post(handlers::office_tools::officecli_detect),
@@ -2609,10 +2604,6 @@ pub fn build_router_with_srn(
     // WebSocket routes (auth via Sec-WebSocket-Protocol)
     let ws_route = Router::new()
         .route("/ws/events", get(ws::ws_handler))
-        .route(
-            crate::web::browser_tunnel::frame::TUNNEL_PATH,
-            get(crate::web::browser_tunnel::ws_handler),
-        )
         .layer(middleware::from_fn(move |req, next| {
             auth::require_auth(req, next, web_auth_for_ws.clone())
         }));
@@ -2678,15 +2669,6 @@ pub fn build_router_with_srn(
         // proxy's progress source) and SSE stays unbuffered; see
         // `web::compression`.
         .layer(crate::web::compression::compression_layer())
-        // Outermost, and outside everything above on purpose: a request
-        // addressed to a bridge hostname is a dev server's, not codeg's, and
-        // is answered by the bridge exactly as a listener of its own would —
-        // no CORS, no compression, no body limit, no static fallback. Only
-        // when `CODEG_BRIDGE_HOST_PATTERN` is set; every other request goes
-        // straight through. See `web::browser_bridge`.
-        .layer(middleware::from_fn(
-            crate::web::browser_bridge::route_by_host,
-        ))
 }
 
 /// Only `/_next/static/` is fingerprinted: a new build puts its scripts and

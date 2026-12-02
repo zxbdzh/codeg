@@ -16,6 +16,8 @@ export interface AskConversationDrawerTarget {
    *  this right?"): which of its main conversation's lists it is on. A new
    *  one is always an ask. */
   kind: LinkedConversationKind
+  /** 旧只读旁问只展示历史，不恢复代理或提供发送入口。 */
+  readonly?: boolean
   /** The main conversation the ask belongs to (its list is where the drawer's
    *  header looks the ask's title up). */
   parentConversationId: number
@@ -48,6 +50,7 @@ interface AskConversationDrawerState {
    *  refused. */
   openExisting: (args: {
     kind: LinkedConversationKind
+    readonly?: boolean
     parentConversationId: number
     conversationId: number
     agentType: AgentType

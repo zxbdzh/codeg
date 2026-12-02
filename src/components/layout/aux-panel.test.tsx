@@ -493,6 +493,11 @@ describe("AuxPanel", () => {
     })
     expect(railTabs()[0]).toBe("Changes")
     expect(screen.getByRole("tab", { name: "Changes" })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Changes" }), {
+      key: "ArrowUp",
+      altKey: true,
+    })
+    expect(railTabs()[0]).toBe("Changes")
 
     // Already on top: the nudge goes nowhere and writes nothing new.
     const before = localStorage.getItem(KEY)
@@ -524,26 +529,28 @@ describe("AuxPanel", () => {
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
-  it("hides the rail but keeps the title when only Session Details applies", () => {
-    localStorage.setItem(
-      KEY,
-      JSON.stringify(["git_log", "changes", "file_tree", "session_details"])
-    )
-    scene.chatMode = true
-    scene.initialTab = "git_log"
-    renderPanel()
+  it.each(["chat", "no folder"])(
+    "shows session tabs and the rail in %s mode",
+    (mode) => {
+      localStorage.setItem(
+        KEY,
+        JSON.stringify(["git_log", "changes", "file_tree", "session_details"])
+      )
+      scene.chatMode = mode === "chat"
+      if (mode === "no folder") scene.folderId = null
+      scene.initialTab = "git_log"
+      renderPanel()
 
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
-      "Session Details"
-    )
-    // display:none drops the lone trigger out of the tab order, while it stays
-    // in the DOM for the panel's aria-labelledby.
-    expect(rail()).toHaveClass("hidden")
-    expect(railTabs()).toEqual(["Session Details"])
-    expect(
-      screen.getByRole("tabpanel", { name: "Session Details" })
-    ).toBeInTheDocument()
-  })
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
+        "Session Details"
+      )
+      expect(rail()).toHaveClass("hidden")
+      expect(railTabs()).toEqual(["Session Details"])
+      expect(
+        screen.getByRole("tabpanel", { name: "Session Details" })
+      ).toBeInTheDocument()
+    }
+  )
 
   it("lists the tabs in the stored order on mobile, without the title strip or the rail", () => {
     localStorage.setItem(KEY, JSON.stringify(REVERSED))

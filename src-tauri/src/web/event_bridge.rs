@@ -251,12 +251,6 @@ pub const QUESTION_SETTINGS_CHANGED_EVENT: &str = "question-settings://changed";
 /// backend broadcast. Payload: `SessionInfoSettings` (`{ "enabled": bool }`).
 pub const SESSION_INFO_SETTINGS_CHANGED_EVENT: &str = "session-info-settings://changed";
 
-/// Global side-channel announcing a browser-tools enable/disable
-/// (`browser_list_tabs` / `browser_snapshot`). Same cross-window rationale as
-/// [`SESSION_INFO_SETTINGS_CHANGED_EVENT`]. Payload: `BrowserToolsSettings`
-/// (`{ "enabled": bool }`).
-pub const BROWSER_TOOLS_SETTINGS_CHANGED_EVENT: &str = "browser-tools-settings://changed";
-
 /// Global side-channel announcing a change to the computer-use settings (the
 /// group switch, the grant timeout, the blocklist). Same cross-window
 /// rationale as [`SESSION_INFO_SETTINGS_CHANGED_EVENT`]. Payload:
@@ -756,8 +750,30 @@ where
             );
         }
     }
+    // A session's request raised or answered: every client's activity panel
+    // reads its rows again (7.5) — the per-connection stream above reaches
+    // only clients attached to this one.
+    if matches!(
+        &envelope_arc.payload,
+        AcpEvent::PermissionRequest { .. }
+            | AcpEvent::PermissionResolved { .. }
+            | AcpEvent::QuestionRequest { .. }
+            | AcpEvent::QuestionResolved { .. }
+            | AcpEvent::PlanApprovalRequest { .. }
+            | AcpEvent::PlanApprovalResolved { .. }
+    ) {
+        emit_event(
+            emitter,
+            ACTIVITY_ASKS_EVENT,
+            serde_json::json!({ "connection_id": envelope_arc.connection_id }),
+        );
+    }
     true
 }
+
+/// The global side-channel telling every client a session's request was
+/// raised or answered: what the activity panel reads its asks again on.
+pub const ACTIVITY_ASKS_EVENT: &str = "activity://asks";
 
 #[cfg(test)]
 mod tests {

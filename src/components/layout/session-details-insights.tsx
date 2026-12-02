@@ -378,6 +378,7 @@ function LinkedConversationsSection({
   const handleOpen = (ask: DbConversationSummary) => {
     const opened = openExisting({
       kind,
+      readonly: ask.readonly_ask === true,
       parentConversationId,
       conversationId: ask.id,
       agentType: ask.agent_type,
@@ -451,18 +452,21 @@ function LinkedConversationsSection({
                     {title}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  aria-label={t("convertToRegular")}
-                  title={t("convertToRegular")}
-                  onClick={() => {
-                    setConfirming({ id: ask.id, title })
-                    setConfirmOpen(true)
-                  }}
-                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity outline-none group-hover/ask:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 [@media(hover:none)]:opacity-100"
-                >
-                  <Unlink className="size-3.5" />
-                </button>
+                {/* 只读身份不可转换为普通会话；后端也会拒绝解除该约束。 */}
+                {!ask.readonly_ask && (
+                  <button
+                    type="button"
+                    aria-label={t("convertToRegular")}
+                    title={t("convertToRegular")}
+                    onClick={() => {
+                      setConfirming({ id: ask.id, title })
+                      setConfirmOpen(true)
+                    }}
+                    className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity outline-none group-hover/ask:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 [@media(hover:none)]:opacity-100"
+                  >
+                    <Unlink className="size-3.5" />
+                  </button>
+                )}
               </li>
             )
           })}

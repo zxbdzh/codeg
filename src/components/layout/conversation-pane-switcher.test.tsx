@@ -311,7 +311,7 @@ describe("浮动 Pane 切换栏", () => {
         </StaticConnectionStoreProvider>
       </NextIntlClientProvider>
     )
-    expect(screen.getByText("进行中")).toBeInTheDocument()
+    expect(screen.getByText("进行中")).toHaveClass("text-muted-foreground")
     expect(
       container.querySelector('[data-pane-activity="running"]')
     ).toBeInTheDocument()
@@ -330,14 +330,21 @@ describe("浮动 Pane 切换栏", () => {
       within(screen.getByRole("button", { name: "Pane: Pane 1" })).getByText(
         "待处理"
       )
-    ).toBeInTheDocument()
+    ).toHaveClass("text-violet-700", "dark:text-violet-300")
     expect(
       container.querySelector('[data-pane-activity="waiting"]')
     ).toBeInTheDocument()
+    expect(container.querySelector("[data-pane-surface]")).toHaveClass(
+      "border-violet-500/50",
+      "dark:border-violet-400/50"
+    )
     expect(screen.queryByRole("tab", { name: "Pane 1" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Pane: Pane 1" }))
     const waitingPane = screen.getByRole("tab", { name: "Pane 1" })
-    expect(within(waitingPane).getByText("待处理")).toBeInTheDocument()
+    expect(within(waitingPane).getByText("待处理").parentElement).toHaveClass(
+      "text-violet-700",
+      "dark:text-violet-300"
+    )
     expect(
       waitingPane.querySelector('[data-pane-activity="waiting"] svg')
     ).not.toBeNull()
@@ -412,6 +419,14 @@ describe("浮动 Pane 切换栏", () => {
       expect(notice).toHaveTextContent("后台任务")
       expect(notice).toHaveTextContent("待处理")
       expect(notice).toHaveAttribute("aria-live", "polite")
+      expect(
+        within(notice).getByRole("button", { name: "后台任务: 待处理" })
+      ).toHaveClass(
+        "border-violet-500/50",
+        "dark:border-violet-400/50",
+        "text-violet-700",
+        "dark:text-violet-300"
+      )
       expect(useTabStore.getState().paneState?.activePaneId).toBe("pane-main")
       expect(document.activeElement).toBe(focusBefore)
       expect(container.querySelector("[data-pane-trigger]")).toHaveAttribute(
@@ -426,8 +441,17 @@ describe("浮动 Pane 切换栏", () => {
       expect(screen.queryByRole("status")).toBeNull()
 
       act(() => {
+        connection = { ...connection, status: "error" }
+        listeners.get("conv-3")?.forEach((listener) => listener())
+      })
+      expect(
+        screen.getByRole("button", { name: "后台任务: 出错" })
+      ).toHaveClass("text-destructive", "border-destructive/35")
+
+      act(() => {
         connection = {
           ...connection,
+          status: "prompting",
           pendingQuestion: { tool_call_id: "question-4", question: "继续？" },
         }
         listeners.get("conv-3")?.forEach((listener) => listener())

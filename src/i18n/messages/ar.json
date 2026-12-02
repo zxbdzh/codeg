@@ -248,12 +248,6 @@
         "appliedToast": "تم تطبيق الخلفية",
         "credit": "الصور من wallhaven.cc · محتوى آمن فقط"
       }
-    },
-    "paAccent": {
-      "title": "لون تمييز المساعدين",
-      "description": "لون حواف البطاقات وأزرارها في محادثة المساعد؛ وتأخذ فقاعاتك دائمًا لون المساعد.",
-      "default": "افتراضي",
-      "bot": "اتباع لون المساعد"
     }
   },
   "SystemSettings": {
@@ -1136,8 +1130,28 @@
       "saveRawConfig": "حفظ الملف"
     },
     "antigravity": {
-      "configDescription": "بدون طريقة مصادقة (تُحفظ في auth.type) تفشل الجلسات برسالة \"Authentication required\". يُختار النموذج والوضع من حقل الإدخال.",
+      "configDescription": "يدير Antigravity CLI تسجيل الدخول بنفسه. يشغّل codeg الأمر `agy acp` مباشرة؛ يحدّد هذا الخيار طريقة المصادقة فقط: تعيد طرق Google استخدام تسجيل الدخول المخزّن مؤقتًا في CLI (استخدم تسجيل الدخول دون متصفح أدناه عند عدم توفر متصفح على هذا الجهاز)، وتقرأ طرق مفتاح API بيانات الاعتماد المُدخلة هنا. النموذج ووضع الجلسة ليسا هنا: يبلّغ Antigravity عنهما عبر ACP، وتتولى محددات المحرر إدارتهما لكل جلسة.",
       "methodLabel": "Authentication method",
+      "sourceLabel": "مصدر النماذج",
+      "sourceGoogle": "تسجيل الدخول عبر Google أو مفتاح Google API",
+      "providerHint": "ترسل الجلسات قائمة النماذج وكل دورة إلى نقطة هذا المزوّد، مع مفتاحه كرمز Bearer. تُحفظ إعدادات مصادقة Google وتعود للعمل عند الرجوع إليها.",
+      "geminiFormatHint": "في صيغة Gemini يرسل Antigravity كائن labels بأسلوب Vertex ومفتاحه كرمز Bearer، وترفض ذلك معظم البوابات المتوافقة مع Gemini. استخدم OpenAI Chat Completions ما لم تكن البوابة مصممة لـ Antigravity.",
+      "levels": {
+        "title": "مستويات الاستدلال",
+        "description": "لا يقدّم Antigravity مستوى استدلال إلا للنماذج المدرجة كمتغيرات حسب المستوى، بينما تُدرج البوابات معرّفات بلا مستوى. حدّد المستويات التي يدعمها كل نموذج: بمجرد أن يكون لأي نموذج مستوى، تستخدم الجلسات هذه القائمة بدل قائمة البوابة.",
+        "models": "النماذج",
+        "empty": "لا توجد نماذج بعد. اجلب نماذج المزوّد أو أضف نموذجًا.",
+        "defaultLevel": "الافتراضي",
+        "defaultLevelOf": "مستوى الاستدلال الافتراضي لـ {id}",
+        "unverified": "قد يرسل Antigravity هذا النموذج بصيغة \"{id}-high\" بدل {id} مع المستوى، وقد ترفضه البوابة.",
+        "names": {
+          "low": "منخفض",
+          "medium": "متوسط",
+          "high": "مرتفع",
+          "xhigh": "مرتفع جدًا",
+          "max": "أقصى"
+        }
+      },
       "methods": {
         "oauth-personal": "Sign in with Google",
         "oauth-business": "Gemini Enterprise",
@@ -1145,8 +1159,8 @@
         "agent-platform": "Gemini Enterprise Agent Platform"
       },
       "methodHints": {
-        "oauth-personal": "حساب Google الخاص بك، أي خطة بما فيها المجانية. تفتح أول جلسة متصفحًا؛ لا يوجد متصفح؟ استخدم تسجيل الدخول دون متصفح أدناه.",
-        "oauth-business": "حساب Gemini Enterprise؛ يتطلب مشروع GCP وموقعًا. تفتح أول جلسة متصفحًا؛ لا يوجد متصفح؟ استخدم تسجيل الدخول دون متصفح أدناه.",
+        "oauth-personal": "حسابك على Google، على أي خطة Antigravity بما في ذلك الخطة المجانية. يخزّن Antigravity CLI تسجيل الدخول مؤقتًا ويعيد استخدامه لـ agy acp. لا يوجد متصفح على هذا الجهاز؟ استخدم تسجيل الدخول دون متصفح أدناه.",
+        "oauth-business": "حسابك في Gemini Enterprise. يحتاج إلى مشروع وموقع GCP. تسجّل واجهة Antigravity CLI الدخول عند بدء الجلسة، في متصفح على الجهاز الذي يعمل عليه codeg؛ تسجيل الدخول دون متصفح يدعم حسابات Google الشخصية فقط.",
         "gemini-api-key": "A key for the Gemini Developer API, passed to the agent as GEMINI_API_KEY.",
         "agent-platform": "استخدم مفتاح API، أو مشروعًا وموقعًا مع بيانات الاعتماد الافتراضية للتطبيق. شغّل gcloud auth application-default login عند الحاجة."
       },
@@ -1158,25 +1172,32 @@
       "missingGeminiApiKey": "Enter a Gemini API key, or pick a different authentication method — sessions will fail to start without it.",
       "missingAgentPlatformConfig": "Enter an API key, or both a project and a location — sessions will fail to start without one of the two.",
       "missingEnterpriseConfig": "Gemini Enterprise needs both a project and a location.",
-      "settingsFileHint": "Saved to auth.type in this file. Any other keys you put there are preserved.",
-      "syncSkipped": "Your choice was saved, but codeg could not write it to the ACP server's settings.json, so Antigravity will keep authenticating the way that file says. Set auth.type in it yourself, or move it aside and save again.",
+      "settingsFileHint": "ملف الإعدادات الخاص بـ Antigravity CLI (مرجع للقراءة فقط — لا يقوم codeg بالكتابة فوقه).",
       "save": "Save",
+      "permissionsTitle": "الأذونات",
+      "permissionModeLabel": "وضع الأذونات",
+      "permissionModeDefault": "اتباع وضع الجلسة (افتراضي)",
+      "permissionModeTurbo": "Turbo (--dangerously-skip-permissions)",
+      "permissionModeDefaultHint": "يشغّل `agy acp` بشكل اعتيادي بحيث يتحكم محدد وضع الجلسة (default / accept-edits / auto / plan) وقواعد الأذونات لديك في الموافقات.",
+      "permissionModeTurboHint": "يشغّل `agy acp --dangerously-skip-permissions`: يوافق تلقائيًا على جميع طلبات أذونات الأدوات دون مطالبة (تبقى قواعد deny الصريحة وقائمة الحظر للنظام سارية). يسري على الجلسات الجديدة.",
+      "sandboxLabel": "بيئة معزولة للطرفية",
+      "sandboxHint": "يشغّل `agy acp --sandbox`: تُنفَّذ أوامر الطرفية التي يشغّلها الوكيل ضمن قيود البيئة المعزولة في CLI. يسري على الجلسات الجديدة.",
+      "telemetryTitle": "تعطيل القياس عن بُعد",
+      "telemetryHint": "يشغّل `agy acp --disable-telemetry` فلا ترسل CLI أي بيانات قياس للاستخدام. يسري على الجلسات الجديدة.",
       "headless": {
         "title": "تسجيل الدخول دون متصفح على هذا الجهاز",
-        "description": "لا يوجد متصفح حيث يعمل الوكيل (مثل خادم)؟ ستنتظر أول جلسة 5 دقائق ثم تفشل. بدلاً من ذلك افتح الرابط على أي جهاز والصق العنوان الذي وصلت إليه.",
+        "description": "يطبع Antigravity CLI رابط تسجيل دخول Google وينتظر رمز التفويض. يعمل هذا دون متصفح على هذا الجهاز: افتح الرابط على أي جهاز، وافق على الوصول، ثم الصق رمز التفويض (أو العنوان الكامل الذي وصلت إليه) هنا.",
         "start": "الحصول على رابط تسجيل الدخول",
         "saveFirst": "احفظ أولاً — يستخدم تسجيل الدخول الإعدادات المحفوظة، وليس ما كُتب أعلاه.",
         "step1": "1. افتح هذا الرابط وسجّل الدخول إلى Google.",
-        "step2": "2. سينتهي المتصفح عند {redirectUri} دون اتصال، وهذا متوقّع. الصق العنوان كاملاً هنا.",
+        "step2": "2. افتح الرابط أعلاه ووافق على الوصول. ستنتقل إلى {redirectUri}؛ الصق رمز التفويض (أو ذلك العنوان الكامل) هنا.",
         "copyLink": "نسخ الرابط",
         "openLink": "فتح في علامة تبويب جديدة",
         "complete": "إتمام تسجيل الدخول",
         "cancel": "إلغاء",
         "signedIn": "تم تسجيل الدخول. ستستخدم الجلسات الجديدة هذا الحساب.",
-        "alreadySignedIn": "كان لدى Antigravity رمز صالح بالفعل، فتم تسجيل الدخول دون الحاجة إلى رابط.",
         "failed": "لم يكتمل تسجيل الدخول.",
-        "startFailed": "تعذّر بدء تسجيل الدخول",
-        "credentialHint": "الرمز مخزَّن هنا. انسخ الملف إلى جهاز آخر بلا سطح مكتب لتسجيل دخوله."
+        "startFailed": "تعذّر بدء تسجيل الدخول"
       },
       "signOut": {
         "title": "هل سجّلت الدخول بحساب خاطئ؟",
@@ -1184,21 +1205,7 @@
         "action": "تسجيل الخروج",
         "done": "تم تسجيل الخروج. سجّل الدخول مرة أخرى لاختيار حساب آخر.",
         "failed": "تعذّر تسجيل الخروج"
-      },
-      "tempReclaimTitle": "مساحة مؤقتة متبقية",
-      "tempReclaimHint": "يبحث عن الأدلة المؤقتة التي تركها هذا الوكيل مع إصدارات codeg القديمة. لا يُحذف شيء قبل تأكيدك، ويُتخطّى ما هو قيد الاستخدام.",
-      "tempReclaimScan": "فحص",
-      "tempReclaimDelete": "حذف البقايا",
-      "tempReclaimNone": "لا يوجد ما يمكن استرجاعه.",
-      "tempReclaimFound": "{count} عنصرًا متبقيًا، يمكن استرجاع {size}.",
-      "tempReclaimSkipped": "تم تخطي {count} (لا يزال قيد الاستخدام أو حديث جدًا).",
-      "tempReclaimed": "تم استرجاع {size} من {count} عنصرًا.",
-      "tempReclaimSelectAll": "تحديد الكل",
-      "tempReclaimAgeHours": "{hours} ساعة",
-      "tempReclaimConfirmTitle": "حذف {count} عنصر؟",
-      "tempReclaimConfirmBody": "سيؤدي هذا إلى حذف {size} نهائيًا. مجلد النظام المؤقت مشترك مع تطبيقات أخرى، لذا تحقّق من كل مسار قبل التأكيد؛ وسيتم تخطّي أي عنصر قيد الاستخدام.",
-      "tempReclaimConfirmAction": "حذف",
-      "tempReclaimCancel": "إلغاء"
+      }
     },
     "kiro": {
       "configManagement": "إدارة الإعدادات",
@@ -1244,7 +1251,8 @@
       "baseUrlHint": "اتركه فارغًا للنقطة الرسمية. يجب أن توفّر النقطة المخصّصة واجهة Messages API من DeepSeek المتوافقة مع Anthropic.",
       "baseUrlInvalid": "أدخل عنوان http(s) كاملًا وبدون سلسلة استعلام، مثل https://api.deepseek.com/anthropic",
       "apiKeyLabel": "مفتاح API",
-      "apiKeyHint": "يُمرَّر باسم DEEPSEEK_API_KEY. المفتاح المحفوظ عبر deepseek-acp --setup له الأسبقية؛ ولتغييره سجّل الدخول مجددًا من هناك."
+      "apiKeyHint": "يُمرَّر باسم DEEPSEEK_API_KEY. المفتاح المحفوظ عبر deepseek-acp --setup له الأسبقية؛ ولتغييره سجّل الدخول مجددًا من هناك.",
+      "sourceLabel": "الاتصال"
     },
     "codex": {
       "configDescription": "إعداد سريع لعنوان API ومفتاحها والنموذج، متزامن مع `auth.json` / `config.toml`.",
@@ -1624,9 +1632,9 @@
     "authModeCustomEndpointHint": "تكوين عنوان API ومفتاح API يدوياً لنقطة نهاية مخصصة.",
     "authModeModelProvider": "مزود النموذج",
     "modelProvider": "مزود النموذج",
-    "modelProviderHint": "استخدم عنوان API ومفتاح API والنموذج من مزود نموذج مُعدّ.",
+    "modelProviderHint": "يستخدم نقطة الوصول ومفتاح API لمزوّد نماذج مُعدّ. تُضبط النماذج هنا.",
     "selectModelProvider": "اختر مزود النموذج",
-    "noModelProviderAvailable": "لا يوجد مزود نموذج مُعدّ لهذا الوكيل. انتقل إلى إعدادات مزود النموذج لإضافة واحد.",
+    "noModelProviderAvailable": "لا يوجد مزوّد يقدّم صيغة رسائل يستخدمها هذا الوكيل. أضف واحدًا في مزوّدي النماذج.",
     "claude": {
       "authMode": "وضع المصادقة",
       "officialSubscription": "الاشتراك الرسمي",
@@ -1748,7 +1756,6 @@
       "qoderSaved": "تم حفظ إعدادات Qoder",
       "saveQoderConfigFailed": "تعذّر حفظ إعدادات Qoder",
       "antigravitySaved": "Antigravity config saved",
-      "antigravitySyncSkipped": "Saved, but Antigravity's settings.json was left alone",
       "saveAntigravityConfigFailed": "Failed to save Antigravity config",
       "kiroSaved": "تم حفظ إعدادات Kiro",
       "saveKiroFailed": "تعذّر حفظ إعدادات Kiro",
@@ -2037,7 +2044,11 @@
     "restartRequired": "تم الحفظ. أعد تشغيل التطبيق ليصبح التغيير نافذًا.",
     "restartNow": "إعادة التشغيل الآن",
     "restartFailed": "فشل إعادة التشغيل: {message}",
-    "loadFailed": "فشل التحميل: {message}"
+    "loadFailed": "فشل التحميل: {message}",
+    "terminalMenuTitle": "قائمة روابط الطرفية",
+    "terminalMenuHint": "اختر فتح الروابط في مخرجات الطرفية أو نسخها.",
+    "htmlPreviewTitle": "معاينة ملفات HTML",
+    "htmlPreviewHint": "استخدم معاينة أصلية معزولة لملفات HTML عند توفرها."
   },
   "MentionPanelSettings": {
     "title": "لوحة الإشارات",
@@ -2583,7 +2594,12 @@
       "search": "بحث",
       "openSettings": "فتح الإعدادات",
       "backToConversations": "العودة إلى المحادثات",
-      "withShortcut": "{label} (اختصار: {shortcut})"
+      "withShortcut": "{label} (اختصار: {shortcut})",
+      "openConversations": "المحادثات المفتوحة",
+      "openFiles": "الملفات المفتوحة",
+      "noOpenConversations": "لا توجد محادثات مفتوحة",
+      "noOpenFiles": "لا توجد ملفات مفتوحة",
+      "closeTab": "إغلاق علامة التبويب"
     },
     "statusBar": {
       "connection": {
@@ -3906,9 +3922,11 @@
         "errorNoWorkspace": "لا يوجد مجلد مساحة عمل نشط حالياً.",
         "errorFailedOpen": "فشل فتح الملف المحلي",
         "errorFailedLink": "فشل فتح الرابط",
-        "errorUnsupportedLinkProtocol": "بروتوكول الرابط هذا غير مدعوم."
+        "errorUnsupportedLinkProtocol": "بروتوكول الرابط هذا غير مدعوم.",
+        "errorRemoteAddress": "هذا العنوان يخص مساحة العمل أو الخادم. استخدم عنوانًا يمكن لجهازك الوصول إليه، مثل منفذ مُعاد توجيهه."
       },
       "fileActions": {
+        "openWithDefaultApp": "فتح بالتطبيق الافتراضي",
         "openInFinder": "فتح في Finder",
         "openInExplorer": "فتح في Explorer",
         "openInFileManager": "فتح في مدير الملفات",
@@ -3950,9 +3968,6 @@
         "selectionCopyFailed": "فشل النسخ",
         "selectionQuote": "اقتباس",
         "selectionSaveAsNote": "ملاحظة",
-        "selectionAsk": "اسأل",
-        "selectionAskPlaceholder": "اسأل عن هذا التحديد…",
-        "selectionAskClose": "إغلاق",
         "downloadImage": "تنزيل الصورة",
         "copyImage": "نسخ الصورة",
         "copiedImage": "تم نسخ الصورة",
@@ -4857,42 +4872,18 @@
   },
   "ModelProviderSettings": {
     "sectionTitle": "مزودو النماذج",
-    "sectionDescription": "إدارة بيانات اعتماد مزودي API للوكلاء.",
+    "sectionDescription": "أضف كل مزوّد API مرة واحدة فقط، مع نقطة الوصول لكل صيغة رسائل يقدّمها. يمكن لأي وكيل يستخدم إحدى هذه الصيغ أن يستخدمه.",
     "filterAll": "الكل",
-    "providerListTitle": "المزودون المُعدّون",
     "addProvider": "إضافة مزود",
     "editProvider": "تعديل المزود",
     "noProviders": "لم يتم تكوين أي مزود نماذج بعد.",
     "providerName": "الاسم",
     "providerNamePlaceholder": "مثال: OpenAI، Anthropic",
-    "apiUrl": "عنوان API",
-    "apiUrlPlaceholder": "https://api.openai.com/v1",
     "apiKey": "مفتاح API",
     "apiKeyPlaceholder": "sk-...",
-    "apiKeyKeepCurrent": "اتركه فارغاً للإبقاء على الحالي",
-    "agentTypes": "أنواع الوكلاء",
-    "agentTypesRequired": "يجب اختيار نوع وكيل واحد على الأقل.",
-    "agentType": "نوع الوكيل",
-    "agentTypeRequired": "نوع الوكيل مطلوب.",
-    "agentTypeImmutableHint": "لا يمكن تغيير نوع الوكيل بعد الإنشاء.",
-    "model": "النموذج",
-    "modelPlaceholderCodex": "gpt-6.2-sol / gpt-6.2-astra",
-    "modelPlaceholderGemini": "gemini-3-pro-preview",
-    "claudeMainModel": "النموذج الرئيسي",
-    "claudeReasoningModel": "نموذج الاستدلال (التفكير)",
-    "claudeHaikuDefaultModel": "نموذج Haiku الافتراضي",
-    "claudeSonnetDefaultModel": "نموذج Sonnet الافتراضي",
-    "claudeOpusDefaultModel": "نموذج Opus الافتراضي",
-    "claudeFableDefaultModel": "نموذج Fable الافتراضي",
-    "claudeCustomModelOption": "معرّف النموذج المخصّص",
-    "claudeCustomModelOptionName": "اسم النموذج المخصّص",
-    "claudeCustomModelOptionDescription": "وصف النموذج المخصّص",
-    "claudeCustomModelOptionHint": "يضيف عنصرًا مخصّصًا واحدًا إلى محدِّد نماذج Claude (مثل نموذج خلف بوابة/وكيل مخصّص). الاسم والوصف اختياريان لأغراض العرض فقط.",
     "nameRequired": "اسم المزود مطلوب.",
-    "apiUrlRequired": "عنوان API مطلوب.",
     "apiKeyRequired": "مفتاح API مطلوب.",
     "loadFailed": "فشل تحميل المزودين.",
-    "saveFailed": "فشل حفظ التغييرات.",
     "createSuccess": "تم إنشاء المزود.",
     "editSuccess": "تم تحديث المزود.",
     "deleteSuccess": "تم حذف المزود.",
@@ -4903,7 +4894,43 @@
     "delete": "حذف",
     "create": "إنشاء",
     "save": "حفظ",
-    "affectedRunningSessions": "{count} جلسة نشطة تحتاج إلى إعادة الاتصال لتطبيق التغيير"
+    "affectedRunningSessions": "{count} جلسة نشطة تحتاج إلى إعادة الاتصال لتطبيق التغيير",
+    "preset": "قالب",
+    "presetCustom": "مخصّص",
+    "presetWithRegion": "{name} ({region})",
+    "presetRegion": {
+      "cn": "الصين",
+      "global": "عالمي"
+    },
+    "getApiKey": "الحصول على مفتاح API",
+    "showApiKey": "إظهار مفتاح API",
+    "hideApiKey": "إخفاء مفتاح API",
+    "endpoints": "نقاط وصول API",
+    "endpointsHint": "عنوان URL أساسي واحد لكل صيغة رسائل يقدّمها المزوّد. تتم مطابقة الوكلاء مع المزوّد بحسب هذه الصيغ.",
+    "addEndpoint": "إضافة نقطة وصول",
+    "removeEndpoint": "حذف نقطة الوصول",
+    "protocol": "صيغة الرسائل",
+    "baseUrl": "عنوان URL الأساسي",
+    "protocols": {
+      "anthropic_messages": "Anthropic Messages",
+      "openai_chat": "OpenAI Chat Completions",
+      "openai_responses": "OpenAI Responses",
+      "gemini": "Gemini"
+    },
+    "protocolUrlPlaceholder": {
+      "anthropic_messages": "https://api.anthropic.com",
+      "openai_chat": "https://api.openai.com/v1",
+      "openai_responses": "https://api.openai.com/v1",
+      "gemini": "https://generativelanguage.googleapis.com"
+    },
+    "usableBy": "يمكن أن يستخدمه: {agents}",
+    "usableByNone": "لا يستخدم أي وكيل هذه الصيغة بعد.",
+    "models": "النماذج",
+    "modelsHint": "النماذج التي يقدّمها هذا المزوّد، تُعرض كاقتراحات في صفحة إعدادات كل وكيل.",
+    "endpointRequired": "يلزم وجود نقطة وصول واحدة على الأقل بعنوان URL أساسي.",
+    "endpointInUse": "بعد هذا التغيير لن يبقى لـ {agents} أي صيغة رسائل يمكنه استخدامها لدى هذا المزوّد. اربطه أولًا بمزوّد آخر من إعداداته.",
+    "filterByProtocol": "التصفية حسب صيغة الرسائل",
+    "usedBy": "قيد الاستخدام لدى"
   },
   "SkillMatrix": {
     "loading": "جارٍ التحميل…",
@@ -5758,16 +5785,6 @@
       "short": "يبحث في الجلسات السابقة ونتائجها.",
       "hint": "يتيح للوكلاء البحث عن جلسة تشير إليها في رسالتك (شارة جلسة) لقراءة عنوانها والوكيل والحالة ومساحة العمل واستهلاك الرموز وأحدث الرسائل."
     },
-    "browser": {
-      "label": "قراءة المتصفح المدمج والتحكم فيه",
-      "short": "يفتح صفحات المتصفح المدمج ويقرأها ويتعامل معها.",
-      "hint": "يتيح للوكيل رؤية الصفحات المفتوحة في المتصفح المدمج، وقراءة ما تشاركه منها، والنقر والكتابة في الصفحات التي تسمح فيها بالإجراءات. كما يمكنه أن يفتح عنوانًا بنفسه، وأن ينقل علامة تبويب إلى مكان آخر، وأن يغلق علامات التبويب. معطّل افتراضيًا. تبقى الصفحة التي يُسمح له بقراءتها قرارك أنت من شريط أدوات تلك العلامة — لكن انتبه: إذا ضبطت مستوى مشاركة افتراضيًا، فإن الصفحة التي يفتحها الوكيل لنفسه تُشارك معه فور تحميلها. إيقاف هذا المفتاح يسري فورًا، وعلى الوكلاء قيد التشغيل أيضًا."
-    },
-    "browserEval": {
-      "label": "تشغيل تعليمات برمجية في المتصفح المدمج",
-      "short": "يشغّل تعليماته البرمجية على صفحة شاركتها، دون سؤال.",
-      "hint": "يسمح للوكلاء بتشغيل JavaScript خاصة بهم على صفحة شاركتها. معطّل افتراضيًا، ويحتاج إلى المفتاح أعلاه. تفعيله يعني أن المقاطع تُشغَّل دون سؤال، فالقرار إذًا يُتخذ عند هذا المفتاح؛ ومن الإعدادات ← المتصفح المدمج يمكنك بدلًا من ذلك أن يُعرض عليك كل مقطع."
-    },
     "computer": {
       "label": "رؤية نوافذ سطح المكتب واستخدامها",
       "short": "عرض التطبيقات والنوافذ؛ وقراءة ما تشاركه منها، والتصرف فيما تسمح به.",
@@ -5854,110 +5871,6 @@
     "tonePop": "طقّة",
     "toneAlert": "تنبيه",
     "toneDescend": "نغمة هابطة"
-  },
-  "BrowserSettings": {
-    "egoImportTitle": "استيراد حالة تسجيل الدخول من Ego",
-    "egoImportHint": "اختر ملف Ego المستخدم للاستيراد اليدوي. يظل استيراد الوكلاء متوقفًا حتى تفعيله.",
-    "egoImportSource": "ملف Ego المصدر",
-    "egoImportChooseSource": "اختر ملف Ego",
-    "egoImportMissingName": "ملف Ego غير متاح",
-    "egoImportSourceMissing": "ملف Ego المحفوظ «{name}» غير متاح. اختر ملفًا آخر.",
-    "egoImportNoProfiles": "لا توجد ملفات Ego متاحة.",
-    "egoImportAllowAgent": "السماح للذكاء الاصطناعي باستيراد حالة تسجيل الدخول",
-    "egoImportAllowAgentHint": "يمكن للوكلاء الاستيراد من هذا الملف عند الحاجة. لا يمنح ذلك صلاحية الوصول إلى الصفحة.",
-    "egoImportSaveFailed": "تعذرت قراءة إعدادات استيراد Ego أو حفظها.",
-    "title": "المتصفح المدمج",
-    "description": "يمكن عرض صفحات الويب المفتوحة من المحادثات ونتائج الأدوات والطرفية كعلامات تبويب بجانب ملفاتك دون مغادرة التطبيق.",
-    "descriptionWeb": "في جلسة المتصفح، تُفتح صفحات الويب في المتصفح الذي تستخدمه بالفعل. الاستثناء هو خادم يعمل على مضيف codeg: يُمرَّر إلى علامة تبويب هنا. هذه هي الإعدادات التي لا يزال لها أثر.",
-    "defaultTargetTitle": "مكان فتح الروابط",
-    "defaultTargetHint": "يُضبط لكل مصدر على حدة. اضغط ⌘/Ctrl مع النقر على رابط لاستخدام الخيار الآخر لهذه المرة فقط.",
-    "sourceTranscript": "رسائل المحادثة",
-    "sourceToolCard": "نتائج الأدوات",
-    "sourceTerminal": "الطرفية",
-    "sourceEditor": "المحرر",
-    "sourceNotification": "الإشعارات",
-    "targetBuiltin": "المتصفح المدمج",
-    "targetSystem": "متصفح النظام",
-    "devtoolsTitle": "مفتش الويب",
-    "devtoolsHint": "يعرض «فتح المفتّش» في قائمة «المزيد» لعلامة التبويب، ويتيح «فحص العنصر» على الصفحة. مُفعّل افتراضيًا. يسري على العلامات التي تُفتح من الآن فصاعدًا.",
-    "surfaceTitle": "طريقة عرض علامات التبويب",
-    "surfaceHint": "كيفية استضافة الصفحات. أبقِ الخيار على «تلقائي» ما لم تتعطل علامات التبويب المضمّنة على هذا النظام. يسري على علامات التبويب التي تُفتح من الآن فصاعدًا.",
-    "surfaceAuto": "تلقائي",
-    "surfaceChild": "مضمّنة في مساحة العمل",
-    "surfaceWindow": "نافذة منفصلة",
-    "clearTitle": "بيانات التصفح",
-    "clearHint": "ملفات تعريف الارتباط وذاكرة التخزين المؤقت وتخزين المواقع المشتركة بين جميع علامات تبويب المتصفح. يؤدي المسح إلى تسجيل خروجك من المواقع.",
-    "clearAction": "مسح…",
-    "clearConfirmTitle": "هل تريد مسح بيانات التصفح؟",
-    "clearConfirmDescription": "ستُزال ملفات تعريف الارتباط وذاكرة التخزين المؤقت وتخزين المواقع الخاصة بالمتصفح المدمج. تبقى علامات التبويب المفتوحة كما هي، لكن سيتم تسجيل خروجك من المواقع.",
-    "clearConfirmAction": "مسح",
-    "cancel": "إلغاء",
-    "cleared": "تم مسح بيانات التصفح",
-    "clearFailed": "تعذّر مسح بيانات التصفح: {message}",
-    "proxyTitle": "وكيل الشبكة",
-    "proxyHint": "تستخدم علامات تبويب المتصفح الوكيل المحدد في إعدادات النظام. عناوين هذا الجهاز (localhost) لا تمر عبر الوكيل أبدًا.",
-    "proxyOn": "يُستخدم {url}",
-    "proxyOff": "اتصال مباشر",
-    "proxyNextTab": "يسري تغيير الوكيل على علامات التبويب التي تُفتح من الآن فصاعدًا.",
-    "proxyRestart": "أعد تشغيل codeg لتستخدم علامات تبويب المتصفح الوكيل المتغيّر.",
-    "proxyUnsupported": "غير متاح في هذا الإصدار من macOS (يلزم الإصدار 14 أو أحدث).",
-    "proxyUnusable": "الوكيل المُعدّ ليس من نوع يمكن لعلامات تبويب المتصفح استخدامه (http وsocks5 فقط).",
-    "suspendTitle": "إلغاء تحميل علامات التبويب في الخلفية",
-    "suspendHint": "يحرّر ذاكرة علامات تبويب المتصفح التي تبقى في الخلفية لمدة 30 دقيقة. يُعاد تحميلها عند العودة إليها؛ ويُفقد موضع التمرير والسجل.",
-    "downloadsTitle": "التنزيلات",
-    "downloadsHint": "تُحفظ الملفات التي تنزّلها الصفحة في {dir}. لا يُفتح أي ملف تلقائيًا، ولا يُستبدل ملف موجود أبدًا.",
-    "rulesTitle": "قواعد المواقع",
-    "rulesHint": "لكل موقع: دائمًا المتصفح المدمج، أو دائمًا متصفح النظام، أو الحظر. الأنماط هي اسم مضيف أو *.example.com أو *، مع :منفذ اختياري؛ وتفوز المطابقة الأكثر تحديدًا.",
-    "rulesHintWeb": "لكل موقع: الحظر. مكان فتح الرابط ليس خيارًا في جلسة المتصفح. الأنماط هي اسم مضيف أو *.example.com أو *، مع :منفذ اختياري؛ وتفوز المطابقة الأكثر تحديدًا.",
-    "serviceOpenTitle": "الخوادم المحلية",
-    "serviceOpenHint": "عند طباعة خادم شغّلته في الطرفية لعنوانه، افتحه في علامة تبويب المتصفح. العناوين على هذا الجهاز فقط، وفقط عندما يكون هناك ما يستمع عليها.",
-    "serviceOpenOff": "لا تفعل شيئًا",
-    "serviceOpenNotify": "أعلِمني",
-    "serviceOpenOpen": "افتح علامة تبويب",
-    "rulePatternPlaceholder": "example.com أو *.example.com",
-    "rulePatternLabel": "نمط الموقع",
-    "ruleActionLabel": "الإجراء",
-    "ruleActionFor": "الإجراء لـ {pattern}",
-    "ruleAdd": "إضافة",
-    "ruleRemove": "إزالة القاعدة",
-    "ruleActionBlock": "حظر",
-    "ruleManaged": "محدّد من قِبل المسؤول",
-    "ruleInvalid": "ليس نمطًا صالحًا",
-    "ruleDuplicate": "توجد قاعدة لهذا النمط بالفعل",
-    "rulesEmpty": "لا توجد قواعد بعد.",
-    "agentGrantTitle": "مستوى المشاركة الافتراضي",
-    "agentGrantHint": "المستوى الذي تُشارَك به كل صفحة يفتحها تبويب، دون سؤال. يظل عنصر التحكم في الصفحة نفسه قادرًا على تغيير ذلك أو إنهائه لكل موقع؛ ويترك خيار «عدم المشاركة» كل القرارات لذلك العنصر.",
-    "agentGrantRead": "قراءة فقط",
-    "agentGrantControl": "قراءة وتنفيذ إجراءات",
-    "agentGrantNone": "عدم المشاركة",
-    "evalApprovalTitle": "تشغيل تعليمات برمجية في صفحة",
-    "evalApprovalHint": "ما الذي يحدث عندما يطلب وكيل تشغيل JavaScript خاصة به في صفحة مشارَكة بمستوى «قراءة وتنفيذ إجراءات». يُشغَّل دون سؤال؛ فالقرار يقع على مفتاح «تشغيل تعليمات برمجية في المتصفح المدمج» — وهو معطّل إلى أن تفعّله بنفسك — وعلى مستوى مشاركة الصفحة، ويظهر كل تشغيل في نشاط الوكيل الخاص بذلك التبويب. أما «اسألني في كل مرة» فيعرض عليك كل مقطع كاملًا وينتظر ردك.",
-    "evalApprovalAsk": "اسألني في كل مرة",
-    "evalApprovalSilent": "التشغيل دون سؤال",
-    "terminalMenuTitle": "قائمة روابط الطرفية",
-    "terminalMenuHint": "عند النقر على رابط في الطرفية تظهر قائمة صغيرة (المتصفح المدمج، متصفح النظام، نسخ الرابط) بدلاً من فتحه فورًا. لا يزال النقر مع ⌘/Ctrl يفتح الرابط مباشرة.",
-    "htmlPreviewTitle": "معاينة ملفات HTML",
-    "htmlPreviewHint": "عرض ملفات HTML عبر المتصفح المدمج في عرض مستند مقيَّد: لا برامج نصية حتى تفعّلها لملف ما، ولا يمكن الوصول إلا إلى مجلده. عند الإيقاف تُستخدم المعاينة المضمّنة كما في تطبيق الويب.",
-    "managedDisabled": "أوقفت سياسة المسؤول المتصفح المدمج؛ تُفتح الروابط في متصفح النظام.",
-    "profilesTitle": "الملفات الشخصية",
-    "profilesHint": "لكل ملف شخصي ملفات تعريف الارتباط وتخزين المواقع وحالات تسجيل الدخول الخاصة به. تُفتح علامات التبويب الجديدة في الملف الشخصي المحدد أدناه؛ ويمكن من شريط أدوات علامة التبويب فتح صفحتها في ملف شخصي آخر.",
-    "profileDefault": "الافتراضي",
-    "profileNewTabsTitle": "تُفتح علامات التبويب الجديدة في",
-    "profileNamePlaceholder": "اسم الملف الشخصي، مثل «العمل»",
-    "profileNameLabel": "اسم الملف الشخصي",
-    "profileAdd": "إضافة ملف شخصي",
-    "profileNameRequired": "أدخل اسمًا للملف الشخصي",
-    "profileNameDuplicate": "يوجد ملف شخصي بهذا الاسم بالفعل",
-    "profileClear": "مسح بيانات التصفح لـ {name}",
-    "profileDelete": "حذف الملف الشخصي {name}",
-    "profileDeleteConfirmTitle": "هل تريد حذف الملف الشخصي {name}؟",
-    "profileDeleteConfirmDescription": "ستُغلق علامات تبويبه وتُزال ملفات تعريف الارتباط وذاكرة التخزين المؤقت وتخزين المواقع الخاصة به. لا يمكن التراجع عن هذا الإجراء.",
-    "profileDeleteConfirmAction": "حذف",
-    "profileDeleted": "تم حذف الملف الشخصي",
-    "profileDeleteFailed": "تعذّر حذف الملف الشخصي: {message}",
-    "clearConfirmDescriptionProfile": "ستُزال ملفات تعريف الارتباط وذاكرة التخزين المؤقت وتخزين المواقع الخاصة بالملف الشخصي {name}. تبقى علامات التبويب المفتوحة كما هي، لكن سيتم تسجيل خروجك من المواقع.",
-    "signInUaTitle": "التوافق مع تسجيل الدخول إلى Google",
-    "signInUaHint": "ترفض Google تسجيل الدخول من المتصفحات المضمّنة. عند التفعيل، تقدّم علامات التبويب نفسها على أنها Firefox لصفحات تسجيل الدخول إلى Google فقط (accounts.google.com)؛ وفي كل مكان آخر تُعرِّف عن نفسها بالمحرك الذي تعمل به، ولا تنتحل Firefox أبدًا. في علامات التبويب المضمّنة فقط وليس في النافذة المنفصلة؛ وعندما تعيد صفحة تسجيل الدخول توجيهك إلى موقع آخر، يظل الطلب الأول إليه يحمل هوية تسجيل الدخول."
   },
   "ComputerUse": {
     "title": "استخدام الحاسوب",
@@ -6502,6 +6415,9 @@
     "followUpPlaceholderVerify": "اختياري: هل من شيء ينبغي فحصه بعناية؟",
     "followUpPlaceholderRetry": "اختياري: ما الذي ينبغي فعله بشكل مختلف؟ مثلاً: شغّل pnpm install أولاً",
     "followUpPlaceholderRequeue": "اختياري: لماذا ألغيتها، وما الذي يجب أن يتغيّر هذه المرة؟",
+    "requeueSessionLabel": "جلسة التشغيل التالي",
+    "requeueSessionContinue": "متابعة الجلسة الملغاة",
+    "requeueSessionFresh": "البدء من جديد في جلسة جديدة",
     "actionArchive": "أرشفة",
     "actionUnarchive": "إلغاء الأرشفة",
     "actionDefer": "المعالجة لاحقًا",
@@ -6980,7 +6896,8 @@
         "provider_not_found": "لم يعد مزوّد النماذج المرتبط موجودًا.",
         "key_source_not_allowed": "تُجلب قائمة المزوّد المرتبط بمفتاح المزوّد نفسه.",
         "config_changed": "تغيّرت إعدادات Codex أثناء الحفظ؛ حاول مرة أخرى.",
-        "database": "تعذّرت قراءة الإعدادات: {message}"
+        "database": "تعذّرت قراءة الإعدادات: {message}",
+        "provider_endpoint_missing": "مزوّد النماذج المرتبط لا يملك نقطة وصول OpenAI Responses."
       }
     }
   },
@@ -9969,179 +9886,7 @@
     }
   },
   "Browser": {
-    "toolbar": {
-      "importEgoLogin": "استيراد حالة تسجيل الدخول من Ego",
-      "egoImportDesktopOnly": "لتطبيق سطح المكتب فقط",
-      "muteWebsite": "كتم صوت الموقع",
-      "unmuteWebsite": "إلغاء كتم صوت الموقع",
-      "showKeyboard": "إظهار لوحة المفاتيح",
-      "hideKeyboard": "إخفاء لوحة المفاتيح",
-      "remoteControls": "عناصر التحكم باللمس للمتصفح",
-      "enterLandscape": "سطح مكتب أفقي",
-      "exitLandscape": "إنهاء الوضع الأفقي",
-      "trackpadMode": "لوحة اللمس",
-      "directTouch": "لمس مباشر",
-      "leftClick": "نقر أيسر",
-      "rightClick": "نقر أيمن",
-      "dragPointer": "سحب",
-      "specialKeys": "مفاتيح خاصة",
-      "egoImportDialogTitle": "استيراد تسجيل الدخول من Ego",
-      "egoImportTarget": "سيتم استيراد حالة تسجيل الدخول في {site} إلى ملف المتصفح {profile}.",
-      "egoImportSource": "ملف Ego المصدر",
-      "egoImportChooseSource": "اختر ملف Ego",
-      "egoImportSourceMissing": "ملف Ego المحفوظ «{name}» غير متاح. اختر ملفًا آخر.",
-      "egoImportNoProfiles": "لا توجد ملفات Ego متاحة.",
-      "egoImportLoading": "جارٍ تحميل ملفات Ego…",
-      "egoImportBoundSource": "ملف Ego: {name}",
-      "egoImportUnknownSite": "هذه الصفحة",
-      "egoImportImport": "استيراد",
-      "egoImportImporting": "جارٍ الاستيراد…",
-      "egoImportCancel": "إلغاء",
-      "egoImportClose": "إغلاق",
-      "egoImportResultImported": "تم استيراد {cookies} من ملفات تعريف الارتباط و{storage} من عناصر تخزين الموقع (تُخطّي {skipped} منتهية الصلاحية). تحقّق من تسجيل الدخول إلى {site}.",
-      "egoImportResultUnchanged": "لم يتغير شيء في {site}. تحقّق من حالة تسجيل الدخول في الصفحة.",
-      "egoImportErrorUnavailable": "Ego غير متاح الآن. حاول مرة أخرى لاحقًا.",
-      "egoImportErrorSourceRequired": "اختر ملف Ego للمتابعة.",
-      "egoImportErrorSourceMissing": "ملف Ego المحدد لم يعد متاحًا. اختر ملفًا آخر.",
-      "egoImportErrorDisabled": "استيراد الوكلاء متوقف في الإعدادات.",
-      "egoImportErrorConflict": "لم تتغير بيانات تسجيل الدخول الموجودة على هذا الموقع.",
-      "egoImportErrorUnsupported": "لا يمكن استيراد تسجيل الدخول من هذا الموقع.",
-      "egoImportErrorFailed": "تعذر استيراد حالة تسجيل الدخول.",
-      "egoImportErrorGrant": "الصفحة غير مصرح بها للاستيراد.",
-      "egoImportErrorTab": "علامة تبويب المتصفح هذه لم تعد متاحة.",
-      "egoImportErrorBlocked": "يمنع إعداد المتصفح استيراد هذا الموقع.",
-      "back": "رجوع",
-      "forward": "تقدّم",
-      "reload": "إعادة تحميل",
-      "stop": "إيقاف",
-      "openInSystem": "فتح في متصفح النظام",
-      "more": "المزيد",
-      "copyUrl": "نسخ الرابط",
-      "copied": "تم نسخ الرابط",
-      "openInspector": "فتح المفتّش",
-      "inspectorFailed": "تعذّر فتح المفتّش",
-      "addressPlaceholder": "أدخل عنوانًا",
-      "invalidUrl": "عنوان غير صالح",
-      "profile": "الملف الشخصي: {name}",
-      "profileMenuLabel": "فتح هذه الصفحة في ملف شخصي آخر",
-      "profileDefault": "الافتراضي",
-      "device": "الجهاز: {name}",
-      "deviceMenuLabel": "العرض كـ",
-      "deviceDesktop": "سطح المكتب",
-      "deviceTablet": "جهاز لوحي",
-      "devicePhone": "هاتف",
-      "deviceFill": "اللوحة بالكامل",
-      "deviceCustom": "مخصص",
-      "deviceWidth": "العرض",
-      "deviceHeight": "الارتفاع",
-      "deviceLaidOut": "اللوحة صغيرة جدًا: التخطيط بحجم {size}"
-    },
-    "status": {
-      "popupDenied": "تم حظر نافذة منبثقة: {host}",
-      "popupDeniedNoGesture": "لم تُفتح بنقرة",
-      "popupDeniedBlockedScheme": "نوع العنوان غير مسموح به",
-      "popupOpenAnyway": "فتح على أي حال",
-      "dismiss": "إغلاق",
-      "errorDns": "تعذّر العثور على هذا الموقع",
-      "errorTls": "هذا الاتصال غير آمن",
-      "errorBlocked": "هذا العنوان محظور في المتصفح المدمج",
-      "errorPopupDenied": "تم حظر النافذة المنبثقة",
-      "errorFailed": "تعذّر تحميل هذه الصفحة",
-      "errorFailedHint": "تعذّر الاتصال بالموقع. تحقّق من الشبكة والعنوان، وقد تحتاج إلى وكيل (proxy).",
-      "retry": "إعادة المحاولة",
-      "openInSystem": "فتح في متصفح النظام",
-      "ownedWindow": "تُعرض هذه الصفحة في نافذة مستقلة.",
-      "ownedWindowShow": "إظهار النافذة",
-      "remoteBanner": "فُتح عبر {host}",
-      "remoteBannerDown": "انقطع الاتصال بـ {host}. ستتم إعادة المحاولة مع الطلب التالي.",
-      "navigationBlocked": "تم حظر الانتقال: {host}",
-      "navigationBlockedRule": "محظور بقاعدة موقع",
-      "navigationBlockedScheme": "لا يمكن فتح هذا النوع من العناوين هنا",
-      "navigationBlockedOpenSystem": "فتح بتطبيق النظام",
-      "errorBlockedHint": "تحظر قاعدة موقع هذا العنوان. تُدار القواعد في الإعدادات ← المتصفح المدمج.",
-      "popupDeniedBlockedHost": "محظور بقاعدة موقع",
-      "channelDegraded": "يتم حظر النوافذ المنبثقة في علامة التبويب هذه وقد لا يتابع شريط العناوين الصفحة",
-      "channelDegradedHint": "تعذّر على codeg تثبيت برنامجه النصي في الصفحة. النوافذ المنبثقة التي تفتحها هذه الصفحة محظورة، ولن يتابع شريط العناوين التنقل داخل الصفحة، ولن يفتح اختصار البحث المضغوط داخل الصفحة شريطَ البحث. إعادة فتح علامة التبويب تحاول من جديد.",
-      "downloadsDenied": "تم حظر التنزيلات: {host}",
-      "downloadsDeniedNoGesture": "ملفات متعددة، لم تبدأ بنقرة",
-      "agentGrantLost": "انتهت المشاركة: غادرت الصفحة {origin}",
-      "agentGrantLostShare": "شارك {origin} أيضًا",
-      "agentGrantReplaced": "انتهت المشاركة: يخدم برنامج آخر {origin} الآن",
-      "agentGrantReplacedShare": "شارك على أي حال",
-      "errorRemoteRefused": "لا شيء يستمع على هذا العنوان في المضيف البعيد",
-      "errorRemoteRefusedHint": "رفض {host} الاتصال. تحقّق من أن الخادم الموجود خلف هذا العنوان يعمل هناك.",
-      "errorRemoteUnreachable": "لا يستطيع المضيف البعيد الوصول إلى هذا العنوان",
-      "errorRemoteUnreachableHint": "من جهة {host}، لا يمكن تحليل الاسم أو لا يوجد مسار إليه.",
-      "errorRemoteNotAllowed": "لا يفتح الخادم البعيد هذا العنوان للمتصفح",
-      "errorRemoteNotAllowedHint": "يسمح codeg-server على {host} لنفق المتصفح بالوصول إلى العناوين الخاصة فقط (CODEG_BROWSER_TUNNEL=private).",
-      "errorRemoteTimeout": "استغرق المضيف البعيد وقتًا طويلًا للاتصال",
-      "errorRemoteTimeoutHint": "لم يتلقَّ {host} ردًا من هذا العنوان في الوقت المحدد. قد يكون الخادم هناك مشغولًا أو خلف جدار حماية.",
-      "errorTunnelDown": "الاتصال بالمضيف البعيد مقطوع",
-      "errorTunnelDownHint": "النفق إلى {host} لا ينقل أي شيء حاليًا. أعد المحاولة عندما يصبح متاحًا مرة أخرى."
-    },
-    "tab": {
-      "untitled": "علامة تبويب جديدة"
-    },
-    "drawer": {
-      "title": "المتصفح المدمج",
-      "description": "صفحة ويب فُتحت من المحادثة",
-      "openInWorkspace": "فتح في مساحة العمل",
-      "cannotOpen": "لا يمكن فتح هذا العنوان هنا."
-    },
-    "bridge": {
-      "frameTitle": "معاينة خادم التطوير",
-      "opening": "جارٍ الاتصال عبر الخادم…",
-      "address": "عنوان المعاينة",
-      "addressPlaceholder": "أدخل موقعًا أو localhost:المنفذ",
-      "blankHint": "أدخل عنوان موقع أو خدمة محلية واضغط Enter",
-      "reload": "إعادة التحميل",
-      "openExternal": "فتح في علامة تبويب جديدة",
-      "copyAddress": "نسخ العنوان",
-      "copied": "تم نسخ العنوان",
-      "unreachableTitle": "تعذّر الوصول إلى منفذ الجسر",
-      "unreachableHint": "وضع خادم codeg هذه الصفحة على {origin}، لكن متصفحك لا يستطيع الوصول إليه. انشر هذا المنفذ (راجع CODEG_BRIDGE_PORTS) أو اضبط CODEG_BRIDGE_PUBLIC_HOST؛ وإذا كان codeg يُقدَّم عبر HTTPS فإن منافذ الجسر تحتاج إلى HTTPS أيضًا.",
-      "unreachableHostHint": "وضع خادم codeg هذه الصفحة على {origin}، لكن متصفحك لا يستطيع الوصول إليها. يجب أن يُترجَم اسم المضيف هذا إلى خادم codeg وأن يمر عبر الوكيل الموجود أمامه: سجل DNS بحرف بدل ومضيف افتراضي بحرف بدل (راجع CODEG_BRIDGE_HOST_PATTERN).",
-      "errorTitle": "لا يمكن عرض هذه الصفحة هنا"
-    },
-    "remote": {
-      "title": "هذا العنوان على {host}",
-      "titleUnnamed": "هذا العنوان على المضيف البعيد",
-      "description": "يشير إلى الجهاز الذي تعمل عليه مساحة العمل هذه، لا إلى هذا الكمبيوتر.",
-      "copyAddress": "نسخ العنوان",
-      "copied": "تم نسخ العنوان",
-      "tryHost": "تجربة {host}",
-      "tryHostHint": "يفتح {address} في علامة تبويب على هذا الجهاز. ينجح ذلك إذا كانت الصفحة هناك تستمع على جميع واجهات الشبكة وكان هذا الجهاز يصل إلى منفذها.",
-      "openHere": "فتح على هذا الجهاز",
-      "openHereHint": "يفتح العنوان في علامة تبويب على هذا الجهاز. ينجح ذلك إذا كان هذا الجهاز على الشبكة نفسها.",
-      "retry": "إعادة المحاولة",
-      "connecting": "جارٍ الاتصال عبر {host}…",
-      "connectingUnnamed": "جارٍ الاتصال عبر المضيف البعيد…"
-    },
-    "download": {
-      "started": "جارٍ التنزيل…",
-      "completed": "تم الحفظ",
-      "failed": "فشل",
-      "reveal": "إظهار في المجلد",
-      "dismiss": "إخفاء"
-    },
-    "find": {
-      "placeholder": "البحث في الصفحة",
-      "next": "التالي",
-      "previous": "السابق",
-      "noMatches": "لا توجد نتائج",
-      "close": "إغلاق"
-    },
-    "toast": {
-      "firstOpen": "تم الفتح في المتصفح المدمج",
-      "firstOpenHint": "اضغط ⌘/Ctrl أثناء النقر على رابط لفتحه في متصفح النظام بدلًا من ذلك. يمكن تغيير الافتراضي من الإعدادات.",
-      "useSystemAlways": "استخدام متصفح النظام دائمًا",
-      "serviceDetected": "هناك خادم يعمل على {address}",
-      "serviceDetectedHint": "شُغّل في الطرفية. من الإعدادات ← المتصفح المدمج يمكن فتحها تلقائيًا.",
-      "serviceOpen": "افتح",
-      "blockedHost": "محظور بقاعدة موقع: {host}"
-    },
     "link": {
-      "openBuiltin": "فتح في المتصفح المدمج",
       "openSystem": "فتح في متصفح النظام",
       "copy": "نسخ الرابط"
     },
@@ -10153,7 +9898,7 @@
       "more": "المزيد",
       "copyPath": "نسخ المسار",
       "useInline": "استخدام المعاينة المضمّنة",
-      "useGuest": "استخدام معاينة المتصفح المدمج",
+      "useGuest": "استخدام معاينة HTML الأصلية",
       "unsaved": "لا تُعرض التغييرات غير المحفوظة",
       "reset": "تغيّر {file} بعد تفعيل البرامج النصية. عُطِّلت البرامج النصية مجددًا.",
       "enableAgain": "التفعيل مجددًا",
@@ -10165,154 +9910,11 @@
       "schemeBlocked": "لا يمكن فتح {url} هنا",
       "cannotShow": "تعذّر عرض هذا المستند"
     },
-    "agent": {
-      "share": "مشاركة هذه الصفحة مع الوكلاء ({origin})",
-      "shareLabel": "مشاركة مع الوكلاء",
-      "shareRead": "قراءة فقط",
-      "shareControl": "قراءة وتنفيذ إجراءات",
-      "levelDefault": "افتراضي",
-      "notShareable": "لا يوجد عنوان ويب في هذه الصفحة لمشاركته مع الوكلاء",
-      "remoteWindow": "يعمل وكلاء مساحة العمل البعيدة على مضيفها ولا يمكنهم استخدام متصفح هذا الجهاز",
-      "shared": "تمت المشاركة",
-      "sharedControl": "مشاركة · يمكنه التصرف",
-      "sharedWith": "يمكن للوكلاء قراءة {origin}",
-      "sharedWithControl": "يمكن للوكلاء قراءة {origin} والتصرف فيه",
-      "sharedScope": "تنتهي المشاركة بمجرد مغادرة الصفحة لهذا الموقع.",
-      "sharedScopeProgram": "تنتهي أيضًا إذا استولى برنامج آخر على هذا المنفذ من {program}.",
-      "sharedToast": "أصبح بإمكان الوكلاء الآن قراءة {origin}",
-      "sharedControlToast": "يمكن للوكلاء الآن قراءة {origin} والتصرف فيه",
-      "stopSharing": "إيقاف المشاركة",
-      "allowActions": "السماح بالإجراءات في هذه الصفحة",
-      "readOnly": "القراءة فقط",
-      "shareFailed": "لا يمكن مشاركة هذه الصفحة مع الوكلاء",
-      "activity": {
-        "read": {
-          "done": "قرأ الصفحة",
-          "refused": "مرفوض: هذه الصفحة غير مُشاركة",
-          "failed": "تعذّرت قراءة الصفحة"
-        },
-        "click": {
-          "done": "نقر",
-          "refused": "رُفض النقر: الإجراءات غير مسموح بها في هذه الصفحة",
-          "failed": "تعذر النقر"
-        },
-        "hover": {
-          "done": "مرّر المؤشر",
-          "refused": "رُفض التمرير: الإجراءات غير مسموح بها في هذه الصفحة",
-          "failed": "تعذر تمرير المؤشر"
-        },
-        "type": {
-          "done": "كتب في حقل",
-          "refused": "رُفضت الكتابة: الإجراءات غير مسموح بها في هذه الصفحة",
-          "failed": "تعذرت الكتابة"
-        },
-        "press": {
-          "done": "ضغط مفتاحًا",
-          "refused": "رُفض الضغط: الإجراءات غير مسموح بها في هذه الصفحة",
-          "failed": "تعذر الضغط على المفتاح"
-        },
-        "select": {
-          "done": "اختار خيارًا",
-          "refused": "رُفض الاختيار: الإجراءات غير مسموح بها في هذه الصفحة",
-          "failed": "تعذر اختيار الخيار"
-        },
-        "capture": {
-          "done": "التقط لقطة شاشة",
-          "refused": "رُفضت لقطة الشاشة: هذه الصفحة غير مُشاركة",
-          "failed": "تعذّر التقاط لقطة الشاشة"
-        },
-        "console": {
-          "done": "قرأ وحدة التحكم",
-          "refused": "رُفضت قراءة وحدة التحكم: هذه الصفحة غير مُشاركة",
-          "failed": "تعذّرت قراءة وحدة التحكم"
-        },
-        "eval": {
-          "done": "شغّل تعليمات برمجية على الصفحة",
-          "refused": "رُفض تشغيل التعليمات البرمجية على هذه الصفحة",
-          "failed": "تعذّر تشغيل التعليمات البرمجية"
-        },
-        "open": {
-          "done": "فتح هذه الصفحة",
-          "refused": "رُفض فتح علامة تبويب",
-          "failed": "تعذّر فتح علامة تبويب"
-        },
-        "navigate": {
-          "done": "انتقل إلى عنوان آخر",
-          "refused": "مرفوض: هذه الصفحة لا تسمح بالإجراءات",
-          "failed": "تعذّر تغيير العنوان"
-        },
-        "close": {
-          "done": "أغلق علامة التبويب هذه",
-          "refused": "رُفض الإغلاق: هذه الصفحة لا تسمح بالإجراءات",
-          "failed": "تعذّر إغلاق علامة التبويب هذه"
-        }
-      },
-      "activityCount": "{count}×",
-      "activityTitle": "ما فعله الوكلاء في هذه الصفحة",
-      "activityLabel": "نشاط الوكلاء: {entry}",
-      "eval": {
-        "title": "تشغيل هذه التعليمات البرمجية على {site}؟",
-        "description": "يريد وكيل تشغيل JavaScript على هذه الصفحة. كل ما يمكنك قراءته وتغييره على {site} يمكنه هو أيضًا.",
-        "descriptionWithTitle": "يريد وكيل تشغيل JavaScript على «{title}». كل ما يمكنك قراءته وتغييره على {site} يمكنه هو أيضًا.",
-        "codeLabel": "التعليمات البرمجية التي ستُشغَّل",
-        "everyTime": "سيُطلب منك ذلك مجددًا مع كل مقطع — الموافقة على هذا لا تعني الموافقة على التالي. وتحديد ما إذا كنت ستُسأل أصلًا يتم من الإعدادات ← المتصفح المدمج.",
-        "allow": "تشغيلها مرة واحدة",
-        "deny": "عدم التشغيل"
-      }
-    },
     "handoff": {
-      "send": "أرسل هذه الصفحة إلى المحادثة",
-      "sendLabel": "إرسال إلى المحادثة",
-      "noConversation": "افتح محادثة لإرسال هذه الصفحة إليها",
-      "pickElement": "اختر عنصرًا…",
-      "screenshot": "أرسل لقطة شاشة",
-      "markUp": "علّم على لقطة شاشة…",
-      "consoleErrors": "أرسل أخطاء وحدة التحكم",
-      "consoleClean": "لم يحدث خطأ في هذه الصفحة",
-      "picking": "جارٍ الاختيار…",
-      "pickingHint": "انقر على عنصر في الصفحة، أو اضغط Esc للإنهاء",
-      "pickingCancel": "إنهاء الاختيار",
-      "sent": "أُضيف إلى المحادثة",
-      "failed": "تعذّر إرسال هذه الصفحة إلى المحادثة",
-      "noConsoleErrors": "لم تطبع هذه الصفحة أي أخطاء",
       "chipElement": "عنصر من الصفحة",
       "chipScreenshot": "لقطة من الصفحة",
       "chipMarkedScreenshot": "لقطة شاشة عليها علامات",
-      "chipConsole": "{count, plural, zero {لا أخطاء في وحدة التحكم} one {خطأ واحد في وحدة التحكم} two {خطآن في وحدة التحكم} few {# أخطاء في وحدة التحكم} many {# خطأ في وحدة التحكم} other {# خطأ في وحدة التحكم}}",
-      "gone": "تلك المحادثة لم تعد مفتوحة",
-      "consoleErrorsCount": "{count, plural, zero {لا أخطاء لإرسالها} one {أرسل خطأ وحدة التحكم} two {أرسل خطأي وحدة التحكم} few {أرسل # أخطاء في وحدة التحكم} many {أرسل # خطأ في وحدة التحكم} other {أرسل # خطأ في وحدة التحكم}}",
-      "markupTitle": "التعليم على لقطة الشاشة",
-      "markupTools": "أداة الرسم",
-      "markupBox": "مربع",
-      "markupArrow": "سهم",
-      "markupUndo": "تراجع",
-      "markupClear": "مسح",
-      "markupHint": "اسحب على الصورة لترسم. تحمل كل علامة رقمًا يمكن لرسالتك أن تشير إليه.",
-      "markupCount": "{count, plural, zero {لا علامات} one {علامة واحدة} two {علامتان} few {# علامات} many {# علامة} other {# علامة}}",
-      "markupCancel": "إلغاء",
-      "markupSend": "أضف إلى المحادثة"
-    }
-  },
-  "browser": {
-    "agent": {
-      "error": {
-        "grantRequired": "لم تتم مشاركة علامة التبويب هذه مع وكيل. شاركها ليتمكّن الوكيل من قراءة الصفحة."
-      }
-    },
-    "inspector": {
-      "error": {
-        "switchedOff": "فُتحت هذه العلامة ومفتّش الويب مُعطّل. فعّله من إعدادات المتصفح ثم افتح الصفحة من جديد."
-      }
-    },
-    "remote": {
-      "error": {
-        "unavailable": "يتطلب فتح عناوين المضيف البعيد في المتصفح المدمج نظام macOS 14 أو أحدث.",
-        "unsupported": "خادم codeg-server البعيد قديم جدًا ولا يمكنه نقل حركة المتصفح. حدّثه لفتح عناوينه هنا.",
-        "disabled": "نفق المتصفح معطّل على خادم codeg-server البعيد (CODEG_BROWSER_TUNNEL).",
-        "unreachable": "تعذّر الوصول إلى نفق المتصفح في خادم codeg-server البعيد ({reason}).",
-        "bypassed": "يرسل محرك المتصفح في هذا الكمبيوتر بعض العناوين خارج النفق، لذا تبقى صفحات المضيف البعيد مغلقة بدل تحميلها من هذا الكمبيوتر.",
-        "probeFailed": "تعذّر على المتصفح المدمج التأكد من أنه يصل إلى المضيف البعيد عبر النفق. حاول مرة أخرى بعد قليل."
-      }
+      "chipConsole": "{count, plural, zero {لا أخطاء في وحدة التحكم} one {خطأ واحد في وحدة التحكم} two {خطآن في وحدة التحكم} few {# أخطاء في وحدة التحكم} many {# خطأ في وحدة التحكم} other {# خطأ في وحدة التحكم}}"
     }
   },
   "PromptStashSettings": {
@@ -10410,6 +10012,7 @@
     },
     "timeline": {
       "loadOlder": "تحميل الأقدم",
+      "loadingOlder": "جارٍ تحميل الرسائل الأقدم…",
       "empty": "ألقِ التحية، أو اطلب منه أن يتولّى أمرًا ما.",
       "newMessages": "رسائل جديدة",
       "openTask": "فتح في اللوحة",
@@ -10419,7 +10022,34 @@
     },
     "work": {
       "taskNotStarted": "لم تبدأ هذه المهمة بعد. ستظهر محادثتها هنا بمجرد أن تبدأ.",
-      "taskGone": "تعذر العثور على هذه المهمة — ربما حُذفت."
+      "taskGone": "تعذر العثور على هذه المهمة — ربما حُذفت.",
+      "retry": "إعادة المحاولة",
+      "handTo": "تسليمه إلى {name}",
+      "viewSession": "عرض الجلسة",
+      "merge": "دمج",
+      "mergeTo": "دمج في {base}",
+      "createPr": "إنشاء PR",
+      "pushBack": "إعادة إلى الـ PR",
+      "mergePr": "دمج الـ PR",
+      "mergeMr": "دمج الـ MR",
+      "openPr": "فتح الـ PR",
+      "openMr": "فتح الـ MR",
+      "nudge": "السؤال مجددًا",
+      "rehand": "دع {name} يتولاه مجددًا",
+      "toast": {
+        "retried": "بدأ من جديد",
+        "handed": "سُلّم إلى {name}",
+        "merging": "جارٍ الدمج…",
+        "merged": "تم الدمج",
+        "mergeAsked": "بانتظار موافقتك على بطاقته",
+        "mergeChanged": "تغيّر منذ نظرت إليه: أُعيدت قراءته",
+        "ranAgain": "أُعيد تشغيل هذه المهمة منذ أن اطّلعت عليها: راجعها مجددًا",
+        "nudged": "سُئل {name} مجددًا",
+        "nudgedAlready": "سُئل {name} قبل لحظات",
+        "rehanded": "سُلّم إلى {name} مجددًا",
+        "done": "تم"
+      },
+      "reconnect": "إعادة ربط الحساب"
     },
     "composer": {
       "placeholder": "راسل {name}…",
@@ -10684,7 +10314,7 @@
           "standard": "قياسي",
           "ask_more": "اسألني أكثر",
           "custom": "مخصّص",
-          "standardHint": "يجري كل شيء تلقائيًا ويُعلمك في بطاقة.",
+          "standardHint": "يجري معظم الأشياء تلقائيًا ويُعلمك في بطاقة؛ أما دمج طلبات الدمج وإغلاق المشكلات والتعليق على المنصة وإصلاح فحوص طلب دمج مراقَب الفاشلة أو تعارضاته فيُسأل عنها أولًا.",
           "ask_moreHint": "المتابعات وإعادة المحاولة، وإعادة محاولة العمل الذي قطعته إعادة تشغيل، والرسائل إلى مساعدين آخرين، والتغييرات التي تطلبها في المحادثة، والإسنادات التي تغيّر الكود، تصلك أولًا في بطاقة؛ وأسئلة الجلسات واعتماد خططها تصلك أنت.",
           "customHint": "بعض البنود أدناه مضبوطة على طريقتك.",
           "confirmTitle": "التبديل إلى «{level}»؟",
@@ -11204,6 +10834,14 @@
           "auto": "يسري فورًا، مع تراجع من البطاقة",
           "draft": "أرني أولًا (بطاقة مسودة، تُطبَّق حين أوافق)",
           "off": "لا"
+        },
+        "pr_checks_wait_hours": {
+          "title": "ساعات انتظار فحوص طلب الدمج",
+          "hint": "طلب الدمج المتابَع الذي تستمر فحوصه هذه المدة بلا نتيجة ينتقل إلى «بانتظارك». من 1 إلى 48."
+        },
+        "pr_review_wait_days": {
+          "title": "أيام انتظار مراجعة طلب الدمج",
+          "hint": "طلب الدمج المتابَع الذي ينتظر مراجعته هذه المدة ينتقل إلى «بانتظارك». من 1 إلى 14."
         }
       },
       "workdir": {
@@ -11844,14 +11482,19 @@
       },
       "delete": {
         "title": "حذف {name}؟",
-        "description": "تُحذف ذاكرته ومحادثته معه. لا يمكن حذف المساعد الرئيسي.",
+        "description": "تُحذف ذاكرته ومحادثته معه.",
+        "primaryDescription": "تُحذف محادثته معه. يمكنك إعداد مساعد رئيسي من جديد بعد ذلك.",
+        "workersFirst": "{count, plural, zero {لا يوجد مساعدو عمل} one {لا يزال هناك مساعد عمل واحد} two {لا يزال هناك مساعدا عمل} few {لا يزال هناك # مساعدي عمل} many {لا يزال هناك # مساعد عمل} other {لا يزال هناك # مساعد عمل}}. احذفهم أولًا ثم يمكن حذف المساعد الرئيسي:",
+        "workersMore": "{count, plural, zero {و# آخرين…} one {وواحد آخر…} two {واثنان آخران…} few {و# آخرين…} many {و# آخرين…} other {و# آخرين…}}",
         "running": "لا يزال قيد التشغيل {count, plural, zero {# عمل} one {عمل واحد} two {عملان} few {# أعمال} many {# عملًا} other {# عمل}} مما أسنده:",
+        "primaryRunning": "لا يزال قيد التشغيل {count, plural, zero {# عمل} one {عمل واحد} two {عملان} few {# أعمال} many {# عملًا} other {# عمل}} مما أسنده، وسيتوقف:",
         "handOver": "تسليمها إلى المساعد الرئيسي ليتابعها (موصى به)",
         "stop": "إيقافها",
         "messages": "{count, plural, zero {# رسالة موجّهة إليه لم يُردّ عليها بعد: ستُعاد إلى مرسليها.} one {رسالة واحدة موجّهة إليه لم يُردّ عليها بعد: ستُعاد إلى مرسلها.} two {رسالتان موجّهتان إليه لم يُردّ عليهما بعد: ستُعادان إلى مرسليهما.} few {# رسائل موجّهة إليه لم يُردّ عليها بعد: ستُعاد إلى مرسليها.} many {# رسالة موجّهة إليه لم يُردّ عليها بعد: ستُعاد إلى مرسليها.} other {# رسالة موجّهة إليه لم يُردّ عليها بعد: ستُعاد إلى مرسليها.}}",
         "listJoiner": "، ",
         "dropWorkdir": "حذف مجلد العمل الخاص به أيضًا",
         "workdirCustom": "أنت اخترت هذا المجلد، لذا لن يمسّه codeg.",
+        "primaryWorkdirKept": "إن لم تحدده يبقى المجلد (وفيه ذاكرته وUSER.md)، ويواصل استخدامه المساعد الرئيسي الذي يُعدّ من جديد.",
         "cancel": "إلغاء",
         "confirm": "حذف",
         "plans": "{count, plural, one {تتوقف خطته} other {تتوقف خططه الـ #}}: {titles}.",
@@ -12024,8 +11667,8 @@
       },
       "workspace": {
         "empty": "لا شيء قيد التشغيل الآن",
-        "open": "فتح",
-        "emptyHint": "أثناء تشغيل العمل الذي أوكله، تظهر جلسته هنا مباشرةً.",
+        "viewSession": "عرض الجلسة",
+        "emptyHint": "أثناء تشغيل العمل الذي أوكله، يظهر هنا.",
         "whose": "مساحة عمل {name}"
       },
       "notifyOn": "مُفعّل",
@@ -12140,7 +11783,9 @@
         "title": "هل تريد ترك هذا الأمر؟",
         "description": "سيخرج «{summary}» من أمورك المفتوحة.",
         "confirm": "ترك"
-      }
+      },
+      "listMore": "عرض الكل ({count} أخرى)",
+      "listLess": "عرض أقل"
     },
     "due": {
       "tomorrow": "غدًا {time}",
@@ -12197,11 +11842,16 @@
     "feed": {
       "groups": {
         "needs": "بانتظارك",
+        "running": "قيد التنفيذ",
+        "watch": "قيد المتابعة",
         "watching": "قيد التنفيذ",
         "next": "الروتينات والتذكيرات",
         "done": "أُنجز اليوم"
       },
       "empty": "لا شيء عليك فعله، ولا شيء قيد التشغيل.",
+      "suggestions": "{count, plural, zero {لا اقتراحات أخرى} one {اقتراح آخر} two {اقتراحان آخران} few {# اقتراحات أخرى} many {# اقتراحًا آخر} other {# اقتراح آخر}}",
+      "ignore": "تجاهل",
+      "ignoreHint": "إخفاؤه؛ يظهر مجددًا إذا تغيّر شيء",
       "failed": "تعذّرت قراءة النشاط الآن.",
       "handed": "سُلِّم إلى {name}",
       "checking": "قيد التحقق · الجولة {round}",
@@ -12213,7 +11863,57 @@
       "viewReminder": "عرض التذكير",
       "viewCheck": "عرض جلسة القبول",
       "openTask": "فتح المهمة",
-      "routineDeleted": "تم حذف هذا الروتين."
+      "routineDeleted": "تم حذف هذا الروتين.",
+      "why": {
+        "no_reply": "لا رد من {name}",
+        "unfinished": "لم يُنجز",
+        "checks": "فشلت الفحوصات · لا أحد يصلح",
+        "conflict": "تعارض · لا أحد يصلح",
+        "fix_pending": "سيصلحه codeg قريبًا",
+        "fixing": "قيد الإصلاح",
+        "platform_blocked": "المنصة لا تسمح بالدمج بعد",
+        "merge_queued": "في طابور الدمج",
+        "merging": "قيد الدمج",
+        "check_preparing": "تجهيز الفحص",
+        "check_settling": "إنهاء الفحص",
+        "queued": "في انتظار دور {name}",
+        "in_turn": "{name} يعمل عليه",
+        "looking": "بانتظار أن يتولاه {name}",
+        "no_trigger": "لم يُحدَّد موعد تالٍ",
+        "failed": "فشل",
+        "readFailed": {
+          "auth": "تتعذّر القراءة · سجّل الدخول مجددًا",
+          "no_account": "تتعذّر القراءة · لا حساب لهذه المنصة",
+          "config": "لا يمكن قراءة هذه المنصة",
+          "network": "تتعذّر القراءة · لا اتصال",
+          "api": "تتعذّر القراءة · ردّت المنصة بخطأ",
+          "timeout": "تتعذّر القراءة · لم تستجب المنصة",
+          "other": "تتعذّر القراءة"
+        },
+        "checks_slow": "الفحوص تعمل منذ {hours} ساعة بلا نتيجة",
+        "review_pending": "بانتظار المراجعة",
+        "review_slow": "بانتظار المراجعة منذ {days} يوم"
+      },
+      "stop": {
+        "task": "إيقاف",
+        "turn": "إيقاف دور {name}"
+      },
+      "ask": {
+        "approvePlan": "اعتماد الخطة",
+        "queued": "{count, plural, zero {لا شيء آخر بانتظارك} one {طلب آخر بانتظارك} two {طلبان آخران بانتظارك} few {# طلبات أخرى بانتظارك} many {# طلبًا آخر بانتظارك} other {# طلب آخر بانتظارك}}",
+        "settled": "تمت الإجابة بالفعل — أُعيدت القراءة",
+        "planAll": "عرض الخطة كاملة",
+        "planLess": "عرض أقل",
+        "planRevise": "إرجاع مع ملاحظة…",
+        "planReviseSend": "إرجاع",
+        "planReviseCancel": "إلغاء",
+        "planReviseHint": "ما الذي يجب تغييره؟",
+        "answered": "أُرسلت الإجابة"
+      },
+      "back": {
+        "line": "من النشاط · {count, plural, zero {لا شيء آخر بانتظارك} one {عنصر آخر بانتظارك} two {عنصران آخران بانتظارك} few {# عناصر أخرى بانتظارك} many {# عنصرًا آخر بانتظارك} other {# عنصر آخر بانتظارك}}",
+        "go": "العودة إلى النشاط"
+      }
     },
     "today": {
       "title": "اليوم",
@@ -12254,7 +11954,8 @@
         "memoryUndone": "تذكّر ثم تراجع",
         "plan_stuck": "خطة متوقفة",
         "routine_paused": "روتين متوقف مؤقتًا",
-        "used_up": "لم يصبح صحيحًا بعد"
+        "used_up": "لم يصبح صحيحًا بعد",
+        "pr_gone": "توقّف عن متابعة طلب دمج لا يجده"
       },
       "reason": {
         "failed": "فشل",
@@ -12945,7 +12646,14 @@
         }
       },
       "undoDetail": "تراجعتَ عن {undone} من {made} تغييرًا نُفّذت بطلبك في الأسبوعين الماضيين.",
-      "idleBotDetail": "لم يُوقظه أحد منذ أسبوعين."
+      "idleBotDetail": "لم يُوقظه أحد منذ أسبوعين.",
+      "group": {
+        "count": "{count, plural, zero {لا بطاقات} one {بطاقة واحدة} two {بطاقتان} few {# بطاقات} many {# بطاقة} other {# بطاقة}}",
+        "expand": "عرض الكل",
+        "collapse": "عرض أقل",
+        "more": "{count, plural, zero {لا شيء آخر} one {واحدة أخرى غير معروضة} two {اثنتان أخريان غير معروضتين} few {# أخرى غير معروضة} many {# أخرى غير معروضة} other {# أخرى غير معروضة}}",
+        "mutedEntry": "تم التجاهل، وأُوقف هذا النوع."
+      }
     },
     "brief": {
       "title": "موجز الصباح",
@@ -12960,7 +12668,6 @@
         "loose": "أمور معلّقة",
         "yesterday": "يومك أمس"
       },
-      "more": "…و{count} أخرى",
       "bot": {
         "done": "أنهى {count} ({titles})",
         "idle": "لم يُنهِ شيئًا",
@@ -13227,7 +12934,17 @@
         "answer": "أجب",
         "drop": "لم يعد مطلوبًا",
         "stop": "أوقف التذكير",
-        "undo": "تراجع"
+        "undo": "تراجع",
+        "withdrawMessage": "سحب الرسالة",
+        "stopWaiting": "التوقف عن انتظار الرد",
+        "noReplyNeeded": "لا حاجة للرد",
+        "noAnswerNeeded": "لا حاجة للإجابة",
+        "stopFollowing": "التوقف عن المتابعة",
+        "cancelReminder": "إلغاء التذكير",
+        "noNeedToDo": "لا داعي لفعله",
+        "wontDo": "لن أفعله",
+        "remove": "إزالة",
+        "giveUp": "التخلي عن هذا العمل"
       },
       "hint": {
         "doneNext": "تم هذه المرة، ويستمر بعدها كالمعتاد: {rule}",
@@ -13286,6 +13003,7 @@
         "stopped": "أوقفت العمل · {time}",
         "skippedLast": "تخطيت المرة الأخيرة · {time}",
         "dropped": "أزلته · {time}",
+        "givenUp": "تخلّيت عن هذا العمل · {time}",
         "withdrawn": "سحبت الرسالة المرسلة إلى {peer} · {time}",
         "stoppedWaiting": "توقفت عن انتظار ردّ {peer} · {time}",
         "agentDone": "أنجزه {name} · {time}",

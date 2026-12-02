@@ -5,17 +5,19 @@ import type { Nodes } from "mdast"
 import remarkGfm from "remark-gfm"
 import remarkParse from "remark-parse"
 import { unified } from "unified"
-import { Streamdown } from "streamdown"
+import { Streamdown, defaultRehypePlugins } from "streamdown"
 import { readFileBase64 } from "@/lib/api"
 import { normalizeMathDelimiters } from "@/components/ai-elements/message"
 import { scrollportComponents } from "@/components/ai-elements/markdown-scrollport"
 import { mermaidComponents } from "@/components/ai-elements/mermaid-block"
+import {
+  useImageZoom,
+  ZoomButton,
+} from "@/components/ai-elements/markdown-image-zoom"
+import { rehypeLinkedImages } from "@/components/ai-elements/rehype-linked-images"
 import { useStreamdownPlugins } from "@/components/ai-elements/streamdown-plugins"
 import { BrowserLink } from "@/components/ui/browser-link"
-import {
-  isPrimaryModifier,
-  useOpenUrlTarget,
-} from "@/hooks/use-open-url-target"
+import { useOpenUrlTarget } from "@/hooks/use-open-url-target"
 import { isUncPath, normalizeAbsPath } from "@/lib/file-open-target"
 import { cn } from "@/lib/utils"
 
@@ -357,13 +359,31 @@ function PreviewImage({
   baseDir: string | null
   previewRoot: string | null
   enabled: boolean
+  "data-codeg-image-linked"?: string
 }) {
   const src = typeof props.src === "string" ? props.src : undefined
   const resolvedSrc = useLocalImageSrc(src, baseDir, previewRoot, enabled)
+  // A click opens the picture at full size — unless it is a link's.
+  const zoom = useImageZoom({
+    src: resolvedSrc,
+    alt: props.alt ?? "",
+    linked: props["data-codeg-image-linked"] === "true",
+  })
 
-  // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
-  return <img {...props} src={resolvedSrc} />
+  return (
+    <ZoomButton zoom={zoom} label={props.alt ?? ""}>
+      {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+      <img {...props} src={resolvedSrc} />
+    </ZoomButton>
+  )
 }
+
+// Streamdown's own pipeline, then the mark that leaves a linked image's
+// click to its link.
+const previewRehypePlugins = [
+  ...Object.values(defaultRehypePlugins),
+  rehypeLinkedImages,
+]
 
 /**
  * Markdown document preview — the rendered view of a `.md` file on disk.
@@ -431,9 +451,6 @@ export function MarkdownDocumentPreview({
   )
   const plugins = useStreamdownPlugins(preprocessed)
   // Web links go through the app's link decision like every other click on
-  // an address (the built-in browser, the system browser, or — in a browser
-  // — a dev server on the codeg host through the port bridge), under the
-  // editor's preference.
   const openUrlTarget = useOpenUrlTarget()
 
   return (
@@ -447,6 +464,7 @@ export function MarkdownDocumentPreview({
         plugins={plugins}
         mode="static"
         parseIncompleteMarkdown={false}
+        rehypePlugins={previewRehypePlugins}
         components={{
           ...mermaidComponents,
           ...scrollportComponents,
@@ -498,10 +516,7 @@ export function MarkdownDocumentPreview({
                 href={external}
                 onClick={(e) => {
                   e.preventDefault()
-                  openUrlTarget(external, {
-                    source: "editor",
-                    modifier: isPrimaryModifier(e),
-                  })
+                  openUrlTarget(external)
                 }}
                 // A middle click would otherwise take the native path (a
                 // background tab on the raw address, past the site rules);
@@ -509,7 +524,7 @@ export function MarkdownDocumentPreview({
                 onAuxClick={(e) => {
                   if (e.button !== 1) return
                   e.preventDefault()
-                  openUrlTarget(external, { source: "editor", modifier: true })
+                  openUrlTarget(external)
                 }}
               >
                 {children}

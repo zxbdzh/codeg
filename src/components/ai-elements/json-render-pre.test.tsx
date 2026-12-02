@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import { beforeAll, describe, expect, it, vi } from "vitest"
+import { ChatAnimationsContext } from "@/components/appearance-provider"
 
 vi.mock("@/components/ai-elements/link-safety", () => ({
   useStreamdownLinkSafety: () => ({ enabled: false }),
@@ -172,7 +173,12 @@ describe("spec fences in messages", () => {
         }),
       ].join("\n")
     )
-    const { container } = render(reply(chart, "static"))
+    // 这里验证真实图表的绘制，不依赖 jsdom 驱动动画帧。
+    const { container } = render(
+      <ChatAnimationsContext.Provider value={false}>
+        {reply(chart, "static")}
+      </ChatAnimationsContext.Provider>
+    )
     await waitFor(
       () =>
         expect(

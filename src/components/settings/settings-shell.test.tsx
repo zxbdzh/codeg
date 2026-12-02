@@ -8,11 +8,7 @@ describe("settingsNavItemsFor", () => {
     // There is no second server to configure from inside the one you are
     // already talking to.
     expect(labels).not.toContain("web_service")
-    // The Browser page is mostly a desktop browser engine, but site rules,
-    // what a server starting in a terminal does and the terminal's link menu
-    // all still decide something here — and this page is the only place they
-    // can be set, so the entry has to lead there.
-    expect(labels).toContain("browser")
+    expect(labels).not.toContain("browser")
     expect(labels).toEqual(
       settingsNavItemsFor("tauri")
         .map((item) => item.labelKey)
@@ -25,10 +21,8 @@ describe("settingsNavItemsFor", () => {
     const after = (label: (typeof labels)[number]) =>
       labels[labels.indexOf(label) + 1]
     expect(after("general")).toBe("collaboration")
-    // 本地扩展把「输入收藏」页插在快速消息与浏览器之间，顺序断言需跟着走。
     expect(after("quick_messages")).toBe("prompt_stash")
-    expect(after("prompt_stash")).toBe("browser")
-    expect(after("browser")).toBe("computer_use")
+    expect(after("prompt_stash")).toBe("computer_use")
   })
 
   it("leaves MCP, Skills and Skill packs to the Harness page", () => {
@@ -52,6 +46,6 @@ describe("settingsNavItemsFor", () => {
   it("keeps every page on the desktop", () => {
     const labels = settingsNavItemsFor("tauri").map((item) => item.labelKey)
     expect(labels).toContain("web_service")
-    expect(labels).toContain("browser")
+    expect(labels).not.toContain("browser")
   })
 })

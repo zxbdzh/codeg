@@ -504,6 +504,14 @@ pub struct SessionState {
     ///
     /// Backend-internal — not serialized, not carried on `to_snapshot()`.
     pub trae_pat_sign_in: bool,
+    /// 仅 Google Antigravity 使用：当用户在设置面板选择了非交互认证方式
+    /// （`gemini-api-key` 或 `agent-platform`）时，在 `initialize` 之后、
+    /// `session/new` 之前主动发送一次 ACP `authenticate`，避免 `agy acp`
+    /// 因未设置 `acp-auth-state.json` 而返回 `-32000 Authentication required`
+    /// 或继续沿用之前缓存的认证方式。
+    ///
+    /// 仅后端内部使用，不序列化。
+    pub antigravity_auth_method: Option<&'static str>,
     /// Pi's native `enabledModels` scope for this launch. The ACP adapter
     /// advertises every authenticated model, so the connection layer applies
     /// this Pi-only preference before publishing the model selector.
@@ -823,6 +831,8 @@ pub struct SessionState {
     /// with [`Self::last_background_reply`] (see `acp::turn_end_hold`) needs
     /// both on the same clock. Backend-internal; not serialized.
     pub last_turn_completed_at: Option<DateTime<Utc>>,
+    // 取消或失败也会发 TurnComplete，旁问只能使用最近一次正常结束的边界。
+    pub(crate) last_successful_turn_at: Option<DateTime<Utc>>,
 
     /// The just-completed turn's tool-call progress ([`Self::turn_progress`]),
     /// captured at TurnComplete beside `last_assistant_text` — by the time the
@@ -1057,6 +1067,7 @@ impl SessionState {
             agent_chosen_config_values: BTreeMap::new(),
             env_pinned_config_option_ids: Vec::new(),
             trae_pat_sign_in: false,
+            antigravity_auth_method: None,
             pi_enabled_model_patterns: None,
             prompt_capabilities: None,
             fork_supported: false,
@@ -1102,6 +1113,7 @@ impl SessionState {
             async_task_activity_at: None,
             last_assistant_text: None,
             last_turn_completed_at: None,
+            last_successful_turn_at: None,
             last_turn_progress: None,
             pending_user_message: None,
             pending_user_message_started_at: None,
@@ -1330,6 +1342,7 @@ impl SessionState {
             AcpEvent::SessionStarted { session_id } => {
                 if self.external_id.as_deref() != Some(session_id.as_str()) {
                     self.external_id_changed_at = Some(std::time::SystemTime::now());
+                    self.last_successful_turn_at = None;
                     // The AIR task table is keyed to the session we just left.
                     // Its rows can never settle here again: the adapter
                     // publishes their terminal frames on the OLD session id, and
@@ -1750,6 +1763,9 @@ impl SessionState {
                     self.last_assistant_text = None;
                     self.last_turn_progress = self.turn_progress();
                     self.last_turn_completed_at = Some(Utc::now());
+                    if stop_reason == "end_turn" {
+                        self.last_successful_turn_at = self.last_turn_completed_at;
+                    }
                 }
                 if let Some(live) = self.live_message.as_ref() {
                     let after_last_tool_call = live

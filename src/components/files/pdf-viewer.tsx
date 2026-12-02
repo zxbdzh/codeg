@@ -160,25 +160,20 @@ export function PdfViewer({ tab }: { tab: FileWorkspaceTab }) {
 
     // Links in the document. PDF.js renders an external one as a plain
     // anchor, and following it would navigate the app's own window away.
-    // Route it through the app's link decision instead (the built-in or the
-    // system browser), the way a link in a rendered markdown file goes.
+    // 外链交给统一的打开逻辑，避免 PDF 注释把工作区页面导航走。
     // In-document links (`#…`) are PDF.js's own and pass through.
-    const followLink = (event: MouseEvent, modifier: boolean) => {
+    const followLink = (event: MouseEvent) => {
       const anchor = (event.target as Element | null)?.closest?.("a")
       const href = anchor?.getAttribute("href")
       if (!anchor || !href || href.startsWith("#")) return
       event.preventDefault()
-      openUrlTargetRef.current(href, { source: "editor", modifier })
+      openUrlTargetRef.current(href)
     }
-    container.addEventListener(
-      "click",
-      (event) => followLink(event, isPrimaryModifier(event)),
-      { capture: true, signal }
-    )
+    container.addEventListener("click", followLink, { capture: true, signal })
     container.addEventListener(
       "auxclick",
       (event) => {
-        if (event.button === 1) followLink(event, true)
+        if (event.button === 1) followLink(event)
       },
       { capture: true, signal }
     )

@@ -64,6 +64,11 @@ describe("aux panel tab order", () => {
     expect(DEFAULT_AUX_TAB_ORDER).toEqual(AUX_PANEL_TABS)
   })
 
+  it("drops the removed side-question tab from a saved order", () => {
+    localStorage.setItem(KEY, JSON.stringify(["side_question", ...custom]))
+    expect(loadAuxTabOrder()).toEqual(custom)
+  })
+
   it("round-trips a custom order", () => {
     saveAuxTabOrder(custom)
     expect(JSON.parse(localStorage.getItem(KEY) ?? "null")).toEqual(custom)
@@ -192,11 +197,11 @@ describe("aux panel tab order", () => {
         "issues",
         "pull_requests",
       ])
-      expect(moveAuxTab(DEFAULT_AUX_TAB_ORDER, "session_details", 3)).toEqual([
+      expect(moveAuxTab(DEFAULT_AUX_TAB_ORDER, "session_details", 2)).toEqual([
         "file_tree",
         "changes",
-        "git_log",
         "session_details",
+        "git_log",
         "automations",
         "tasks",
         "issues",

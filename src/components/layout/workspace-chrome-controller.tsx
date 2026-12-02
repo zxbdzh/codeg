@@ -85,7 +85,6 @@ export function WorkspaceChromeController() {
     closeAllFileTabs,
     switchFileTab,
     openFilePreview,
-    openBrowserTab,
     setActivePane,
     exitFocusedTab,
     focusTab,
@@ -460,20 +459,6 @@ export function WorkspaceChromeController() {
             })
             return
           }
-          if (closed.kind === "browser") {
-            // Back at the page it was showing; a tab already on that page is
-            // activated instead (the usual one-tab-per-URL rule).
-            openBrowserTab(closed.url, {
-              folderId: closed.folderId ?? undefined,
-              index: closed.index,
-              profile: closed.profile,
-              // Said only when it was remote: otherwise the address decides,
-              // as it does when the tab comes back after a restart.
-              ...(closed.remote === true ? { remote: true } : {}),
-              ...(closed.device ? { device: closed.device } : {}),
-            })
-            return
-          }
           if (closed.conversationId != null) {
             // A deletion seen at any point wins. `applyConversationRemove`
             // purges what is on the stack when it runs, but a tab that was
@@ -522,7 +507,6 @@ export function WorkspaceChromeController() {
     openNewConversationTab,
     openTab,
     openFilePreview,
-    openBrowserTab,
     setSearchOpen,
     shortcuts,
     toggle,

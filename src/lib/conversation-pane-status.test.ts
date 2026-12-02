@@ -60,6 +60,41 @@ describe("灵动岛状态", () => {
     )
   })
 
+  it("回合结束后台任务仍在跑时仍算运行中，手工完成优先于后台任务", () => {
+    const task = {
+      task_id: "bg-1",
+      name: "shell bg-1",
+      task_type: "shell",
+      description: "export videos",
+      show_in_transcript: false,
+      can_stop: true,
+      state: "running",
+    }
+    expect(
+      connectionActivityKind(
+        { ...connection("connected"), asyncTasks: [task] },
+        "pending_review"
+      )
+    ).toBe("running")
+    // 终态行会保留在表里供后续修订，不能把会话重新画成运行中。
+    expect(
+      connectionActivityKind(
+        {
+          ...connection("connected"),
+          asyncTasks: [{ ...task, state: "completed" }],
+        },
+        "pending_review"
+      )
+    ).toBeNull()
+    // 用户手工标记完成后，后台任务的存活不再改写状态。
+    expect(
+      connectionActivityKind(
+        { ...connection("connected"), asyncTasks: [task] },
+        "completed"
+      )
+    ).toBe("completed")
+  })
+
   it("只汇总当前 Pane 的会话，并返回最高优先级的数量", () => {
     const pane = emptyConversationPane("pane-main", "工作")
     pane.assignments = { first: "g-main", second: "g-main" }
