@@ -298,6 +298,11 @@ describe("SessionDetailsInsights", () => {
         </NextIntlClientProvider>
       )
       expect(screen.getByText("What does this do?")).toBeVisible()
+      fireEvent.click(screen.getByText("What does this do?"))
+      expect(useAskConversationDrawerStore.getState().target).toMatchObject({
+        conversationId: 71,
+        readonly: true,
+      })
       expect(
         screen.queryByRole("button", { name: "Convert to normal conversation" })
       ).not.toBeInTheDocument()

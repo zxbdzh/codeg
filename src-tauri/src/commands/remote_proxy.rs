@@ -2120,7 +2120,7 @@ async fn snapshot_subscribers(entry: &Arc<WsTaskEntry>) -> Vec<String> {
 // ─── Helpers ──────────────────────────────────────────────────────────
 
 /// Connect to a remote WebSocket with subprotocol-based token auth, speaking
-/// `protocol` (`codeg-events`, or the browser tunnel's). The remote server's
+/// `protocol` (`codeg-events`). The remote server's
 /// auth middleware (see `web/auth.rs`) accepts either `Authorization: Bearer …`
 /// or a subprotocol entry shaped `codeg-token.{base64url(token)}`. The latter
 /// is what browser WebSocket clients use because browsers cannot set arbitrary
@@ -2186,9 +2186,7 @@ pub(crate) fn ws_request_with_subprotocol_auth(
     Ok(request)
 }
 
-/// Open the WebSocket `request` names on a remote server: the event socket
-/// ([`connect_with_subprotocol_auth`]) and the built-in browser's tunnel
-/// (`browser::egress`).
+/// Open the remote server event socket for [`connect_with_subprotocol_auth`].
 ///
 /// `tokio_tungstenite::connect_async` would dial the host's addresses strictly
 /// one after another, so one that never answers keeps the attempt until our
@@ -2201,7 +2199,7 @@ pub(crate) fn ws_request_with_subprotocol_auth(
 /// other one (Happy Eyeballs), so this dials through the same connector
 /// reqwest does, then runs the TLS and handshake `connect_async` would have.
 // `result_large_err`: this is `connect_async`'s own result type, tungstenite's
-// error included, and the tunnel matches on its `Http` variant.
+// error included.
 #[allow(clippy::result_large_err)]
 pub(crate) async fn connect_remote_ws(
     request: Request,

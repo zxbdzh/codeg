@@ -1,7 +1,6 @@
 // Pure link-target classification shared by every place a clicked address
-// has to be routed: the transcript link-safety flow, the built-in browser's
-// link decision function (`resolve-link-action.ts`) and the terminal's link
-// handler. It answers ONE question — "what is this string?" — and never touches
+// has to be routed: the transcript link-safety flow, the shared URL action
+// classifier (`resolve-link-action.ts`) and the terminal's link handler. It answers ONE question — "what is this string?" — and never touches
 // React, the transport layer or the DOM, so it is unit-testable in isolation
 // and the classification cannot drift between entrances.
 //

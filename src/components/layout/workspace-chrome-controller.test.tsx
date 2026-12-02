@@ -89,7 +89,6 @@ vi.mock("@/contexts/workspace-context", () => ({
     closeAllFileTabs: spies.closeAllFileTabs,
     switchFileTab: spies.switchFileTab,
     openFilePreview: vi.fn(),
-    openBrowserTab: vi.fn(),
     setActivePane: spies.setActivePane,
   }),
 }))

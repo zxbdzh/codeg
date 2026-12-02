@@ -129,32 +129,6 @@ describe("useConnectionLifecycle opening legs", () => {
     conn.hasCachedSelectors = false
   })
 
-  it("connects a submitted hidden side question without claiming focus", async () => {
-    const { rerender } = renderHook(
-      ({ autoConnect }) =>
-        useConnectionLifecycle({
-          contextKey: "side-1",
-          agentType: "claude_code",
-          isActive: false,
-          autoConnect,
-          workingDir: "/repo",
-          conversationId: 42,
-          sessionId: "side-native",
-        }),
-      { initialProps: { autoConnect: true } }
-    )
-    await act(async () => {})
-    expect(connectionSpies.connect).toHaveBeenCalledWith(
-      "claude_code",
-      "/repo",
-      "side-native",
-      42
-    )
-    expect(connectionSpies.active).not.toHaveBeenCalled()
-    rerender({ autoConnect: false })
-    expect(connectionSpies.connect).toHaveBeenCalledTimes(1)
-  })
-
   it("reports the historical-session wait as a status-bar task and as loading selectors", () => {
     const { result } = renderLifecycle(true)
 

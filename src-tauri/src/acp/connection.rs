@@ -2719,7 +2719,6 @@ pub struct SpawnSeed {
     pub cli_root: Option<crate::cli_run::RootSeed>,
     /// The personal agent's own connection.
     pub personal_agent: bool,
-    pub(crate) readonly_ask: Option<(i32, crate::acp::readonly_ask::Runtime)>,
 }
 
 /// Spawn an ACP agent process and run the connection loop in a background task.
@@ -2798,7 +2797,6 @@ pub async fn spawn_agent_connection(
     // The personal agent's connection, the same way: its tool group is decided
     // by the injection below, which reads this.
     initial_state.personal_agent = seed.personal_agent;
-    initial_state.readonly_ask_row = seed.readonly_ask.as_ref().map(|(row, _)| *row);
     if agent_type == AgentType::Pi {
         initial_state.pi_enabled_model_patterns =
             crate::commands::acp::pi_enabled_model_patterns_for_env(&runtime_env, &launch_cwd);
@@ -2885,19 +2883,15 @@ pub async fn spawn_agent_connection(
     // directory could not be created) means the child inherits the ambient
     // temp dir exactly as it did before.
     let scratch = crate::acp::scratch_dir::create(agent_type);
-    let configured_agent = async {
-        if let Some((_, runtime)) = &seed.readonly_ask {
-            return Ok((runtime.agent(&runtime_env), Default::default()));
-        }
-        build_agent(
+    let configured_agent = build_agent(
         agent_type,
         &runtime_env,
         &launch_cwd,
         &stderr_tail,
         scratch.as_ref().map(|s| s.path()),
         wants_prompt_suggestions,
-        ).await
-    }.await;
+    )
+    .await;
     let (agent, prompt_usage_mode) = match configured_agent {
         Ok(agent) => agent,
         Err(e) => {
@@ -2958,7 +2952,7 @@ pub async fn spawn_agent_connection(
     // them back to the agent so the agent's OWN sandbox covers them (#436).
     // Resolved here for the same reason as `fs_policy`: it reads the full
     // per-agent `runtime_env`, which does not survive into `run_connection`.
-    let host_tools = if seed.readonly_ask.is_some() { HostToolsPolicy::Agent } else { HostToolsPolicy::from_env(&runtime_env) };
+    let host_tools = HostToolsPolicy::from_env(&runtime_env);
 
     // Where this launch's Claude writes its transcripts, for the background
     // watcher. Resolved here for the same reason as `fs_policy`: a
@@ -4763,21 +4757,6 @@ async fn emit_config_options(
         },
     )
     .await;
-}
-
-async fn verify_readonly_ask_config(
-    state: &Arc<RwLock<SessionState>>,
-    expected: &BTreeMap<String, String>,
-) -> Result<(), agent_client_protocol::Error> {
-    let state = state.read().await;
-    let effective = current_config_option_values(state.config_options.as_deref().unwrap_or_default());
-    // 契约由 `frozen_config` 保证是两个键；任一项在连接上缺失即说明恢复的分支与来源不一致。
-    if !expected.iter().all(|(key, value)| effective.get(key) == Some(value)) {
-        return Err(agent_client_protocol::util::internal_error(
-            "The read-only side question could not restore the source model and effort",
-        ));
-    }
-    Ok(())
 }
 
 async fn emit_selectors_ready(state: &Arc<RwLock<SessionState>>, emitter: &EventEmitter) {
@@ -7252,7 +7231,6 @@ pub struct ClaudeSessionOptions {
     /// Settings for the CLI's `--settings` tier: the `/model` picker rows
     /// codeg adds ([`crate::acp::claude_model_picker`]).
     pub settings: Option<serde_json::Value>,
-    pub(crate) readonly_ask: bool,
 }
 
 impl ClaudeSessionOptions {
@@ -7260,7 +7238,6 @@ impl ClaudeSessionOptions {
         Self {
             prompt_suggestions,
             settings: None,
-            readonly_ask: false,
         }
     }
 }
@@ -7289,12 +7266,6 @@ pub(crate) fn claude_raw_sdk_session_meta(
         return None;
     }
 
-    if claude.readonly_ask {
-        return Some(serde_json::Map::from_iter([("claudeCode".into(), serde_json::json!({
-            "emitRawSDKMessages": true,
-            "options": crate::acp::readonly_ask::claude_options(),
-        }))]));
-    }
     let mut claude_code = serde_json::Map::new();
     claude_code.insert(
         "emitRawSDKMessages".to_string(),
@@ -8362,15 +8333,9 @@ pub struct DelegationInjection {
     /// read-only groups these are ALSO re-read at call time by the authoring
     /// access impl — see [`crate::acp::chat_authoring::ChatAuthoringRuntimeConfig`].
     pub authoring: crate::acp::chat_authoring::ChatAuthoringRuntimeConfig,
-    /// Hot-swappable "may agents see the built-in browser?" flag. Read here to
-    /// decide whether to advertise the `browser` group, and re-read at call
-    /// time by the access impl so switching it off stops the agent that is
-    /// already running — see
-    /// [`crate::acp::browser_tools::BrowserToolsRuntimeConfig`].
-    pub browser: crate::acp::browser_tools::BrowserToolsRuntimeConfig,
     /// Hot-swappable computer-use settings. Read here to decide whether to
     /// advertise the `computer` group, and re-read at call time by the access
-    /// impl, like the browser's — see
+    /// impl — see
     /// [`crate::acp::computer_tools::ComputerToolsRuntimeConfig`].
     pub computer: crate::acp::computer_tools::ComputerToolsRuntimeConfig,
     /// Question registry handle for the teardown cascade. The `run_connection`
@@ -8489,14 +8454,6 @@ struct CompanionFeatureFlags {
     taskboard: bool,
     /// The personal agent's tools: per-spawn, for its own connection only.
     personal_agent: bool,
-    /// `browser_list_tabs` / `browser_snapshot`, gated by the browser-tools
-    /// setting AND by there being a built-in browser at all — the tabs are
-    /// native webviews this process owns, which server mode has none of.
-    browser: bool,
-    /// `browser_eval`, gated by a second setting on top of `browser`. Its own
-    /// flag so that turning it on or off does not disturb the rest of the
-    /// group, and so that the group being on never implies it.
-    browser_eval: bool,
     /// The read-only `computer_*` tools, gated by the computer-use setting AND
     /// by there being a desktop at all — the windows are the user's screen,
     /// which server mode does not have.
@@ -8542,19 +8499,10 @@ fn companion_features_arg(flags: CompanionFeatureFlags) -> Option<String> {
     if flags.personal_agent {
         features.push("personal_agent");
     }
-    if flags.browser {
-        features.push("browser");
-    }
-    // Only ever alongside `browser`: the companion requires both, and a
-    // `--features browser_eval` on its own would be a line in an agent's MCP
-    // config that reads as if it granted something.
-    if flags.browser && flags.browser_eval {
-        features.push("browser_eval");
-    }
     if flags.computer {
         features.push("computer");
     }
-    // Only ever alongside `computer`, as `browser_eval` with `browser`.
+    // Only advertise app launch when computer use is available.
     if flags.computer && flags.computer_launch {
         features.push("computer_launch");
     }
@@ -8683,14 +8631,6 @@ where
         automations: authoring.automations_enabled && !groups.personal_agent,
         taskboard: authoring.work_tasks_enabled && !groups.personal_agent,
         personal_agent: groups.personal_agent,
-        // `cfg!` rather than a runtime probe: a browser tab is a native
-        // webview owned by this process, and the server binary has no such
-        // thing — what a web user sees in a "browser tab" is an iframe their
-        // own browser renders, which nothing here can read. Advertising the
-        // tools there would promise a capability that cannot exist, and the
-        // agent would find out by being told "no tabs" forever.
-        browser: cfg!(feature = "tauri-runtime") && injection.browser.is_enabled().await,
-        browser_eval: cfg!(feature = "tauri-runtime") && injection.browser.is_eval_enabled().await,
         // Only where this process serves computer use: the desktop app, and
         // codeg-server where the person who runs it has let it share the
         // screen it runs on (`CODEG_COMPUTER_USE`). Elsewhere there are no
@@ -8931,7 +8871,6 @@ async fn run_connection(
     // agent output, to attach evidence to the synthesized error.
     stderr_tail: Arc<StderrTail>,
 ) -> Result<(), AcpError> {
-    let readonly_ask = state.read().await.readonly_ask_row.is_some();
     let pending_perms: PendingPermissions =
         Arc::new(tokio::sync::Mutex::new(PermissionQueue::default()));
     // `terminal_base_env` already filtered to just the credential helper
@@ -8941,20 +8880,10 @@ async fn run_connection(
     // Default terminals to the session working directory so an agent that calls
     // `terminal/create` without a `cwd` (e.g. CodeBuddy) runs in the folder the
     // conversation runs in rather than codeg's own process cwd.
-    // An agent that runs `pnpm dev` through `terminal/create` has started a
-    // local server the same way a person in the terminal panel has, and that
-    // output is the only place its address appears. A connection with no real
-    // window behind it (`work_task`, the delegation probe) still watches; the
-    // event it emits names that window and no workspace answers to it.
     let terminal_runtime = Arc::new(
         TerminalRuntime::with_base_env(terminal_base_env)
             .with_default_cwd(Some(cwd.clone()))
-            .with_default_shell_config(terminal_shell_config)
-            .with_service_watch(Some(crate::browser::services::ServiceWatch::new(
-                emitter.clone(),
-                state.read().await.owner_window_label.clone(),
-                crate::browser::types::ServiceSource::Agent,
-            ))),
+            .with_default_shell_config(terminal_shell_config),
     );
     let cwd_string = cwd.to_string_lossy().to_string();
     // The connection's security posture in one place, so what a live session
@@ -9068,10 +8997,6 @@ async fn run_connection(
                 async move |req: RequestPermissionRequest,
                             responder: Responder<RequestPermissionResponse>,
                             cx: ConnectionTo<Agent>| {
-                    if readonly_ask {
-                        let _ = responder.respond(RequestPermissionResponse::new(RequestPermissionOutcome::Cancelled));
-                        return Ok(());
-                    }
                     // An approval gating codeg's OWN ask tool is a dialog asking
                     // permission to show a dialog; allow it so the user sees only
                     // the interactive question card (see
@@ -9486,7 +9411,7 @@ async fn run_connection(
             let agent_name_for_log = registry::get_agent_meta(agent_type).name;
 
             let init_request = InitializeRequest::new(ProtocolVersion::V1)
-                .client_capabilities(if readonly_ask { ClientCapabilities::new() } else { build_client_capabilities(agent_type, host_tools) });
+                .client_capabilities(build_client_capabilities(agent_type, host_tools));
             // Bound the Initialize handshake so an outdated / incompatible
             // cached binary that never responds can't leave the frontend
             // stuck on "Connecting...". A healthy agent answers in <1s; we
@@ -9541,11 +9466,6 @@ async fn run_connection(
                     return Err(agent_client_protocol::util::internal_error(INIT_TIMEOUT_SENTINEL));
                 }
             };
-            if readonly_ask && !init_resp.agent_info.as_ref().is_some_and(|info| {
-                info.name == registry::CLAUDE_AGENT_ACP_PACKAGE && info.version == crate::acp::readonly_ask::ADAPTER_VERSION
-            }) {
-                return Err(agent_client_protocol::util::internal_error("Read-only Claude adapter version mismatch"));
-            }
             emit_prompt_capabilities(
                 &state,
                 &emitter_clone,
@@ -9575,7 +9495,7 @@ async fn run_connection(
                 sign_in_antigravity_non_interactive(&cx, &handshake, method_id).await?;
             }
 
-            let supports_fork = !readonly_ask && agent_type != AgentType::ZCode && init_resp
+            let supports_fork = agent_type != AgentType::ZCode && init_resp
                 .agent_capabilities
                 .session_capabilities
                 .fork
@@ -9592,7 +9512,7 @@ async fn run_connection(
                 .is_some();
             // Echoed back only to a client that declared it (see
             // `build_client_capabilities`), so it is the version gate too.
-            let supports_rewind = !readonly_ask && matches!(agent_type, AgentType::ClaudeCode | AgentType::Codex)
+            let supports_rewind = matches!(agent_type, AgentType::ClaudeCode | AgentType::Codex)
                 && crate::acp::rewind::agent_offers_rewind(init_resp.meta.as_ref());
             tracing::info!(
                 "[ACP] Agent capabilities: load_session={}, fork={}, resume={}, close={}, rewind={}",
@@ -9682,7 +9602,7 @@ async fn run_connection(
             // `_meta` at `session/new` below.
             let one_shot =
                 crate::acp::one_shot::is_one_shot_owner(&state.read().await.owner_window_label);
-            let offer_mcp = agent_supports_mcp && !one_shot && !readonly_ask;
+            let offer_mcp = agent_supports_mcp && !one_shot;
 
             // Load MCP servers configured for this agent and filter by the
             // capabilities the agent just declared. Stdio is mandatory per
@@ -9774,7 +9694,7 @@ async fn run_connection(
                 // even when no codeg-mcp is injected (it's exactly the channel
                 // that needs no tool; OpenClaw-style `supports_mcp: false`
                 // agents could ship it someday).
-                s.native_steering_available = !readonly_ask && native_steering_available;
+                s.native_steering_available = native_steering_available;
                 s.codex_user_input_shape = codex_user_input_shape;
                 s.agent_info = init_resp
                     .agent_info
@@ -9795,7 +9715,7 @@ async fn run_connection(
                 if let Some(method) = goal_method {
                     s.goal_control_method = method;
                 }
-                s.goal_actions = Some(if readonly_ask { Vec::new() } else { goal_actions });
+                s.goal_actions = Some(goal_actions);
                 if let Some(ref injected) = delegate_injection {
                     s.delegation_token = Some(injected.token.clone());
                     s.delegation_enabled = injected.delegation_enabled;
@@ -9926,9 +9846,6 @@ async fn run_connection(
                                 ),
                             )
                             .await?;
-                            if readonly_ask {
-                                verify_readonly_ask_config(&state, &preferred_config_values).await?;
-                            }
                             emit_selectors_ready(&state, &emitter_clone).await;
 
                             let loop_result = run_conversation_loop(
@@ -10249,9 +10166,6 @@ async fn run_connection(
                             ),
                         )
                         .await?;
-                        if readonly_ask {
-                            verify_readonly_ask_config(&state, &preferred_config_values).await?;
-                        }
                         emit_selectors_ready(&state, &emitter_clone).await;
 
                         let loop_result = run_conversation_loop(
@@ -10388,9 +10302,6 @@ async fn run_connection(
                             )
                             .await;
                             return Ok(());
-                        }
-                        if readonly_ask {
-                            return Err(agent_client_protocol::util::internal_error("The read-only side question history could not be resumed"));
                         }
                         if attempted_load {
                             tracing::warn!(
@@ -36126,7 +36037,6 @@ mod tests {
     #[test]
     fn claude_session_meta_carries_the_launch_settings_on_every_request() {
         let claude = ClaudeSessionOptions {
-            readonly_ask: false,
             prompt_suggestions: false,
             settings: Some(serde_json::json!({
                 "modelPicker": {"options": [{"model": "glm-5.2"}]}
@@ -49594,7 +49504,6 @@ mod tests {
             ask: crate::acp::question::QuestionRuntimeConfig::new(),
             sessions: crate::acp::session_info::SessionInfoRuntimeConfig::new(),
             authoring: crate::acp::chat_authoring::ChatAuthoringRuntimeConfig::new(),
-            browser: crate::acp::browser_tools::BrowserToolsRuntimeConfig::new(),
             computer: crate::acp::computer_tools::ComputerToolsRuntimeConfig::new(),
             questions: Arc::new(TestNoQuestions)
                 as Arc<dyn crate::acp::question::SessionQuestionAccess>,
@@ -49887,9 +49796,6 @@ mod tests {
             Some("automations".to_string())
         );
         assert_eq!(only(|f| f.taskboard = true), Some("taskboard".to_string()));
-        // The browser group too — a user who only shares browser tabs still
-        // gets a companion.
-        assert_eq!(only(|f| f.browser = true), Some("browser".to_string()));
         // All on → comma-joined, in the order the companion parses.
         assert_eq!(
             companion_features_arg(CompanionFeatureFlags {
@@ -49902,15 +49808,13 @@ mod tests {
                 automations: true,
                 taskboard: true,
                 personal_agent: true,
-                browser: true,
-                browser_eval: true,
                 computer: true,
                 computer_launch: true,
                 computer_clipboard: true,
             }),
             Some(
                 "delegation,feedback,ask,sessions,tasks,result,automations,taskboard,\
-                 personal_agent,browser,browser_eval,computer,computer_launch,computer_clipboard"
+                 personal_agent,computer,computer_launch,computer_clipboard"
                     .to_string()
             )
         );
@@ -49924,17 +49828,6 @@ mod tests {
         assert_eq!(only(|f| f.computer = true), Some("computer".to_string()));
         // Its launch switch never travels on its own.
         assert_eq!(only(|f| f.computer_launch = true), None);
-        // `browser_eval` never travels on its own: the companion requires both
-        // tokens, and a lone one in an agent's MCP config would read as if it
-        // granted something.
-        assert_eq!(only(|f| f.browser_eval = true), None);
-        assert_eq!(
-            only(|f| {
-                f.browser = true;
-                f.browser_eval = true;
-            }),
-            Some("browser,browser_eval".to_string())
-        );
     }
 
     // ── Boolean config options (cline 3.0.50 `auto_approve`) ──

@@ -89,24 +89,11 @@ function tabState(tabId: string): BrowserTabState {
   return {
     tabId,
     ownerWindow: "main",
-    kind: "document",
-    surface: "child",
-    channel: "degraded",
-    channelError: null,
     url: "",
     requestedUrl: "codeg-doc://doc/report.html",
     title: "",
-    favicon: null,
     loading: true,
-    canGoBack: false,
-    canGoForward: false,
-    origin: null,
-    zoom: 1,
     error: null,
-    remoteHost: null,
-    openerTabId: null,
-    profile: "default",
-    agentGrant: null,
   }
 }
 
@@ -302,9 +289,7 @@ describe("DocGuestPreview", () => {
       screen.getByText("Link to example.com was not followed")
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Open link" }))
-    expect(api.openUrlTarget).toHaveBeenCalledWith("https://example.com/x", {
-      source: "editor",
-    })
+    expect(api.openUrlTarget).toHaveBeenCalledWith("https://example.com/x")
     expect(screen.queryByText(/was not followed/)).not.toBeInTheDocument()
   })
 
@@ -373,8 +358,7 @@ describe("DocGuestPreview", () => {
     const id = openedId()
     first.unmount()
     await flush()
-    // No request id: a document guest is torn down, not suspended.
-    expect(api.browserClose).toHaveBeenCalledWith(id, undefined)
+    expect(api.browserClose).toHaveBeenCalledWith(id)
 
     renderPreview()
     await flush()

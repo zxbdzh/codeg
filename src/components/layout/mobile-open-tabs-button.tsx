@@ -317,12 +317,7 @@ function FileTabRow({
       <span className="flex shrink-0 text-muted-foreground">
         <FileTabIcon label={label} />
       </span>
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate py-1",
-          label.unloaded && "opacity-60"
-        )}
-      >
+      <span className="min-w-0 flex-1 truncate py-1">
         {label.displayTitle}
         {label.isDirty ? " *" : ""}
       </span>

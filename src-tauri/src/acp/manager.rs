@@ -1084,22 +1084,6 @@ impl ConnectionManager {
         .await
     }
 
-    pub(crate) async fn spawn_readonly_ask(
-        &self,
-        launch: crate::acp::readonly_ask::Resume,
-        owner_window_label: String,
-        emitter: EventEmitter,
-    ) -> Result<String, AcpError> {
-        self.spawn_agent_seeded(
-            AgentType::ClaudeCode, Some(launch.cwd), Some(launch.session_id), launch.env,
-            owner_window_label, emitter, None, launch.config,
-            crate::acp::connection::SpawnSeed {
-                readonly_ask: Some((launch.row_id, launch.runtime)),
-                ..Default::default()
-            },
-        ).await.map(|outcome| outcome.connection_id)
-    }
-
     #[allow(clippy::too_many_arguments)]
     async fn spawn_agent_seeded(
         &self,
@@ -1126,13 +1110,9 @@ impl ConnectionManager {
         // spawning a fresh process — this is what makes a browser refresh
         // mid-turn re-attach to the existing live state rather than orphan it.
         let working_dir_path = working_dir.as_ref().map(PathBuf::from);
-        let readonly_row = seed.readonly_ask.as_ref().map(|(row, _)| *row);
-        if readonly_row.is_none() {
-            if let (Some(db), Some(sid)) = (self.selection.db(), session_id.as_deref()) {
-                if crate::acp::readonly_ask::row_by_native(db, sid).await
-                    .map_err(|err| AcpError::protocol(err.to_string()))?.is_some() {
-                    return Err(AcpError::protocol("Read-only side question requires a restricted connection"));
-                }
+        if let Some(db) = self.selection.db() {
+            if crate::acp::readonly_ask::rejects_legacy(db, None, session_id.as_deref()).await? {
+                return Err(AcpError::protocol("Read-only side questions are no longer supported"));
             }
         }
 
@@ -1168,10 +1148,6 @@ impl ConnectionManager {
             .find_connection_for_reuse(agent_type, working_dir_path.as_ref(), session_id.as_deref())
             .await
         {
-            let existing_state = self.get_state(&existing).await.ok_or_else(|| AcpError::ConnectionNotFound(existing.clone()))?;
-            if existing_state.read().await.readonly_ask_row != readonly_row {
-                return Err(AcpError::protocol("Existing connection does not have the requested read-only policy"));
-            }
             tracing::info!(
                 "[ACP] reusing connection id={} for session_id={}",
                 existing,
@@ -1225,11 +1201,7 @@ impl ConnectionManager {
         // Logged on every wait so production can audit real-world handshake
         // latencies and tune `CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS`.
         if dedup_lock.is_some() {
-            let timeout = if readonly_row.is_some() {
-                self.spawn_handshake_timeout.max(Duration::from_secs(30))
-            } else {
-                self.spawn_handshake_timeout
-            };
+            let timeout = self.spawn_handshake_timeout;
             let (outcome, elapsed) = wait_for_session_started(session_started_rx, timeout).await;
             tracing::info!(
                 "[ACP] dedup_wait connection_id={} session_id={} outcome={} \
@@ -1240,10 +1212,6 @@ impl ConnectionManager {
                 elapsed.as_millis(),
                 timeout.as_millis(),
             );
-            if readonly_row.is_some() && outcome != HandshakeWaitOutcome::Ready {
-                let _ = self.disconnect(&connection_id).await;
-                return Err(AcpError::protocol("Read-only side question history could not be restored"));
-            }
         }
         // session_started_rx (in the no-dedup branch) is dropped here. tx
         // staying inside SessionState gets dropped naturally when the
@@ -1589,9 +1557,17 @@ impl ConnectionManager {
     }
 
     async fn ensure_writable_connection(&self, conn_id: &str) -> Result<(), AcpError> {
-        let state = self.get_state(conn_id).await.ok_or_else(|| AcpError::ConnectionNotFound(conn_id.into()))?;
-        if state.read().await.readonly_ask_row.is_some() {
-            return Err(AcpError::protocol("This operation is unavailable on a read-only side question"));
+        let state = self
+            .get_state(conn_id)
+            .await
+            .ok_or_else(|| AcpError::ConnectionNotFound(conn_id.into()))?;
+        let row_id = state.read().await.conversation_id;
+        if let Some(db) = self.selection.db() {
+            if crate::acp::readonly_ask::rejects_legacy(db, row_id, None).await? {
+                return Err(AcpError::protocol(
+                    "Read-only side questions are no longer supported",
+                ));
+            }
         }
         Ok(())
     }
@@ -1880,25 +1856,9 @@ impl ConnectionManager {
         };
 
         let row_id = bound_conversation_id.or(conversation_id);
-        let readonly_row = {
-            let state = state_arc.read().await;
-            if let Some(id) = state.readonly_ask_row {
-                crate::acp::readonly_ask::validate_prompt(&blocks)?;
-                if rewind.is_some() || delegation.is_some() || !internal_suffix.is_empty()
-                    || !state.selectors_ready || state.selectors_settling || row_id != Some(id)
-                    || conversation_id.is_some_and(|actual| actual != id) {
-                    return Err(AcpError::protocol("This operation is unavailable on a read-only side question"));
-                }
-            }
-            state.readonly_ask_row
-        };
         if let Some(id) = row_id {
-            let row = conversation::Entity::find_by_id(id).one(&db.conn).await
-                .map_err(|err| AcpError::protocol(err.to_string()))?;
-            let policy_row = row.as_ref().filter(|row| row.readonly_ask_policy.is_some());
-            if policy_row.map(|row| row.id) != readonly_row
-                || policy_row.is_some_and(|row| !crate::acp::readonly_ask::can_resume_row(row)) {
-                return Err(AcpError::protocol("Connection does not have the conversation's read-only policy"));
+            if crate::acp::readonly_ask::rejects_legacy(&db.conn, Some(id), None).await? {
+                return Err(AcpError::protocol("Read-only side questions are no longer supported"));
             }
         }
 
@@ -4121,7 +4081,6 @@ impl ConnectionManager {
         };
 
         let mut result = Vec::with_capacity(entries.len());
-        let now = chrono::Utc::now();
         for (id, agent_type, state) in entries {
             let state = state.read().await;
             result.push(ConnectionInfo {
@@ -4129,8 +4088,6 @@ impl ConnectionManager {
                 agent_type,
                 status: state.status.clone(),
                 conversation_id: state.conversation_id,
-                // 同一把读锁顺带算出后台存活，客户端靠它给没有标签页的连接画运行中。
-                background_running: state.has_active_background_work(now),
             });
         }
         result
@@ -6597,21 +6554,12 @@ mod tests {
             let connections = mgr.connections.lock().await;
             connections.get("c1").unwrap().state.clone()
         };
-        {
-            let mut state = state.write().await;
-            state.status = ConnectionStatus::Prompting;
-            // 回合结束但后台工作未结束：清单要同时暴露会话归属和运行标志。
-            state.conversation_id = Some(7);
-            state.background_outstanding = 1;
-            state.background_activity_at = Some(chrono::Utc::now());
-        }
+        state.write().await.status = ConnectionStatus::Prompting;
 
         let rows = mgr.list_connections().await;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, "c1");
         assert_eq!(rows[0].status, ConnectionStatus::Prompting);
-        assert_eq!(rows[0].conversation_id, Some(7));
-        assert!(rows[0].background_running);
     }
 
     /// The restore gate reads the same session status. A connection still in

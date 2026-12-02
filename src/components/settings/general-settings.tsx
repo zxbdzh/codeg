@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from "react"
 import {
   Cpu,
+  FileCode2,
   FolderCog,
   Loader2,
+  MousePointerClick,
   Palette,
   RefreshCw,
   SquareTerminal,
@@ -36,6 +38,12 @@ import {
   updateSystemRenderingSettings,
   updateSystemTerminalSettings,
 } from "@/lib/api"
+import {
+  setBrowserHtmlPreviewEngine,
+  setBrowserTerminalClickMenu,
+  useBrowserPrefs,
+} from "@/lib/browser/browser-prefs"
+import { useBrowserCapabilities } from "@/lib/browser/use-browser-capabilities"
 import { isDesktop } from "@/lib/platform"
 import { getActiveRemoteConnectionId } from "@/lib/transport"
 import type { AvailableTerminalShells, TerminalShellOption } from "@/lib/types"
@@ -74,6 +82,8 @@ let processStartDisableHwAccel: boolean | null = null
 
 export function GeneralSettings() {
   const t = useTranslations("GeneralSettings")
+  const previewPrefs = useBrowserPrefs()
+  const previewCapabilities = useBrowserCapabilities()
   // Backend-driven shell label keys are dynamic strings, so widen `t`
   // for that single call site rather than casting at every use.
   const tDynamic = t as unknown as (key: string) => string
@@ -473,6 +483,38 @@ export function GeneralSettings() {
             />
           }
         />
+
+        <SettingsSection
+          icon={MousePointerClick}
+          title={t("terminalMenuTitle")}
+          description={t("terminalMenuHint")}
+          htmlFor="terminal-link-menu"
+          control={
+            <Switch
+              id="terminal-link-menu"
+              checked={previewPrefs.terminalClickMenu}
+              onCheckedChange={setBrowserTerminalClickMenu}
+            />
+          }
+        />
+
+        {previewCapabilities?.docGuest && (
+          <SettingsSection
+            icon={FileCode2}
+            title={t("htmlPreviewTitle")}
+            description={t("htmlPreviewHint")}
+            htmlFor="html-preview-engine"
+            control={
+              <Switch
+                id="html-preview-engine"
+                checked={previewPrefs.htmlPreviewEngine === "guest"}
+                onCheckedChange={(enabled) =>
+                  setBrowserHtmlPreviewEngine(enabled ? "guest" : "inline")
+                }
+              />
+            }
+          />
+        )}
 
         {renderingSectionVisible && (
           // Titled by the option, not by the category it belongs to: the switch

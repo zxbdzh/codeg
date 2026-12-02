@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode,
 } from "react"
 import {
   isLiveTurnId,
@@ -151,7 +150,6 @@ import { usePageHandoffName } from "@/lib/browser/use-page-handoff-name"
 import { unescapeComposerText } from "@/lib/composer-copy-text"
 import { useStickToBottomContext } from "use-stick-to-bottom"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
-import { pinKeepAliveTab, unpinKeepAliveTab } from "@/stores/tab-store"
 import { MarkdownImageProvider } from "@/components/ai-elements/markdown-local-image"
 
 interface MessageListViewProps {
@@ -221,14 +219,6 @@ interface MessageListViewProps {
    */
   onQuoteSelection?: (text: string) => void
   /**
-   * Ask a question about a text selection made in this transcript: the
-   * selection bubble's "ask" entry opens what this returns — the host's ask
-   * composer, holding the selection — in place of its buttons (see
-   * `SelectionActionBubble.renderAskComposer`). Enables the entry on the same
-   * terms as `onQuoteSelection`. MUST be referentially stable.
-   */
-  renderAskComposer?: (selection: string, close: () => void) => ReactNode
-  /**
    * This surface sits beside the ask conversation drawer (the conversation
    * page mounts it): a check's "how it was checked" opens the check's
    * conversation there. Elsewhere it opens in a tab of its own.
@@ -270,10 +260,6 @@ interface MessageListViewProps {
    * referentially stable while its contents are unchanged.
    */
   liveRuns?: LiveRunsSource | null
-  /** The owning tab's keep-alive key. Set while the user is editing a sent
-   *  message in place: an unsaved edit lives only in this subtree, so the tab
-   *  must not be unmounted to reclaim its DOM. */
-  keepAlivePinKey?: string
 }
 
 /** What `MessageListView` lists under its "N running" chip. */
@@ -1458,7 +1444,6 @@ const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
   onEditUserTurn,
   editable = false,
   editDisabled = false,
-  keepAlivePinKey,
 }: {
   group: ResolvedMessageGroup
   dimmed?: boolean
@@ -1486,8 +1471,6 @@ const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
   editable?: boolean
   /** A turn is in flight: the edit button greys out. */
   editDisabled?: boolean
-  /** The owning tab's keep-alive key (see {@link MessageListViewProps.keepAlivePinKey}). */
-  keepAlivePinKey?: string
 }) {
   // A message the user has just sent rises into the thread. Decided once, as
   // it mounts on its way (`dimmed`): the virtual list bringing a stored one
@@ -1495,13 +1478,6 @@ const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
   const [risesIn] = useState(dimmed && group.role === "user")
   const [editing, setEditing] = useState(false)
   const checks = useMessageChecks()
-  // 编辑已发送消息时，未提交的文字只在这个组件状态里。标签被挂载淘汰后没有
-  // 恢复路径（重开编辑器会从原文重来），所以编辑期间钉住标签。
-  useEffect(() => {
-    if (!editing || !keepAlivePinKey) return
-    pinKeepAliveTab(keepAlivePinKey)
-    return () => unpinKeepAliveTab(keepAlivePinKey)
-  }, [editing, keepAlivePinKey])
   if (group.role === "system") {
     // A failed turn's line is the agent's account of the failure, not a
     // message the system sent: it closes the round in place, unboxed.
@@ -1755,13 +1731,11 @@ export function MessageListView({
   insightsInSidebar = false,
   userTurnHeader = null,
   onQuoteSelection,
-  renderAskComposer,
   checksOpenInDrawer = false,
   onSaveNoteSelection,
   onForkFromTurn,
   onEditUserTurn,
   liveRuns = null,
-  keepAlivePinKey,
 }: MessageListViewProps) {
   const t = useTranslations("Folder.chat.messageList")
   const sharedT = useTranslations("Folder.chat.shared")
@@ -2135,7 +2109,6 @@ export function MessageListView({
                   isEditableUserTurn(item.sourceTurns?.[0], firstUserTurnId)
                 }
                 editDisabled={forkBusy}
-                keepAlivePinKey={keepAlivePinKey}
               />
             </div>
           )
@@ -2173,7 +2146,6 @@ export function MessageListView({
       forkBusy,
       onEditUserTurn,
       firstUserTurnId,
-      keepAlivePinKey,
     ]
   )
 
@@ -2757,7 +2729,6 @@ export function MessageListView({
           containerRef={selectionBoxRef}
           isVisible={isVisible}
           onQuote={onQuoteSelection}
-          renderAskComposer={renderAskComposer}
           onSaveAsNote={onSaveNoteSelection}
           resolveCheck={resolveCheck}
         />

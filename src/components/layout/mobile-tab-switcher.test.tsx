@@ -23,7 +23,6 @@ const state = vi.hoisted(() => ({
   switchTab: vi.fn(),
   closeTab: vi.fn(),
   openConversations: vi.fn(),
-  openBrowserTab: vi.fn(),
   activateConversationPane: vi.fn(),
   switchFileTab: vi.fn(),
   closeFileTab: vi.fn(),
@@ -201,32 +200,6 @@ describe("mobile open tabs", () => {
     expect(state.closeFileTab).toHaveBeenCalledExactlyOnceWith("file")
     expect(state.switchFileTab).not.toHaveBeenCalled()
   })
-
-  it.each([false, true])(
-    "opens a browser without existing file tabs (empty workspace: %s)",
-    (emptyWorkspace) => {
-      state.fileTabs = []
-      if (emptyWorkspace) state.tabs = []
-      setup()
-
-      fireEvent.click(screen.getByRole("button", { name: "Open browser tab" }))
-
-      expect(state.openConversations).toHaveBeenCalledOnce()
-      expect(state.openBrowserTab).toHaveBeenCalledExactlyOnceWith(
-        "about:blank"
-      )
-      expect(state.openConversations.mock.invocationCallOrder[0]).toBeLessThan(
-        state.openBrowserTab.mock.invocationCallOrder[0]
-      )
-      expect(
-        screen.getByRole("button", {
-          name: `Switch tabs (${state.tabs.length})`,
-        })
-      ).toHaveAttribute("aria-expanded", "false")
-      expect(state.closeTab).not.toHaveBeenCalled()
-      expect(state.closeFileTab).not.toHaveBeenCalled()
-    }
-  )
 
   it.each([
     ["question", "Needs your answer"],

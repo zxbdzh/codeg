@@ -410,16 +410,10 @@ describe("PdfViewer", () => {
     pages.append(external, internal)
 
     expect(fireEvent.click(external)).toBe(false)
-    expect(openUrlTarget).toHaveBeenCalledWith("https://example.com/spec", {
-      source: "editor",
-      modifier: false,
-    })
+    expect(openUrlTarget).toHaveBeenCalledWith("https://example.com/spec")
 
     expect(fireEvent.click(external, { metaKey: true })).toBe(false)
-    expect(openUrlTarget).toHaveBeenLastCalledWith("https://example.com/spec", {
-      source: "editor",
-      modifier: true,
-    })
+    expect(openUrlTarget).toHaveBeenLastCalledWith("https://example.com/spec")
 
     expect(fireEvent.click(internal)).toBe(true)
     expect(openUrlTarget).toHaveBeenCalledTimes(2)

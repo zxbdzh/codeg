@@ -31,7 +31,6 @@ import {
 import { useTranslations } from "next-intl"
 import { useImeGuard } from "@/hooks/use-ime-guard"
 import { useConnectionActivity } from "@/hooks/use-connection-activity"
-import { useBackgroundConversationRunning } from "@/hooks/use-background-conversation-running"
 import { useTabStore } from "@/contexts/tab-context"
 import { emitAttachSessionToSession } from "@/lib/session-attachment-events"
 import type { DbConversationSummary, ConversationStatus } from "@/lib/types"
@@ -419,21 +418,17 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
       `conv-${conversation.folder_id}-${conversation.agent_type}-${conversation.id}`
   )
   const activity = useConnectionActivity(contextKey, status)
-  // 标签页关掉或未挂载时前端没有连接对象；后端说它还在跑后台工作，
-  // 就继续显示运行中，而不是回落到待复查。
-  const backgroundRunning = useBackgroundConversationRunning(conversation.id)
-  const effectiveActivity = activity ?? (backgroundRunning ? "running" : null)
   // A blocked session is ALSO `in_progress`, so the answer wins the right slot:
   // "running" is true but useless there, while "waiting for you" is the one
   // thing the user has to act on. Everything else keeps its old precedence.
   const isAwaiting = awaiting != null
   // 本地 pane 级等待：某个连接的确认/选择没处理完，会话不会自己往下走。
   // 它与 awaiting 可能是同一件事的不同来源，渲染时 awaiting 更具体、优先。
-  const isWaiting = effectiveActivity === "waiting"
+  const isWaiting = activity === "waiting"
   // 回合结束（pending_review）不代表会话停下：后台任务还在跑时，连接活动仍是
   // running，这里也要继续显示运行中，避免看起来像已经完成。
   const isRunning =
-    (status === "in_progress" || effectiveActivity === "running") && !isAwaiting
+    (status === "in_progress" || activity === "running") && !isAwaiting
   const isCancelled = status === "cancelled" && !isAwaiting
   const isPinned = conversation.pinned_at != null
   const isCompleted = status === "completed"
@@ -545,7 +540,7 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                         />
                       )}
                       <ConversationStatusDot
-                        activity={effectiveActivity}
+                        activity={activity}
                         status={status}
                         attention={awaiting}
                         size="sm"

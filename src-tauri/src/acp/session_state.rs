@@ -548,7 +548,6 @@ pub struct SessionState {
     /// connection (`connection::ClaudeSessionOptions::settings`): the
     /// `/model` picker rows codeg adds. Fixed at spawn; backend-internal.
     pub claude_settings: Option<serde_json::Value>,
-    pub(crate) readonly_ask_row: Option<i32>,
     /// Claude Code's Remote Control while it is on (`AcpEvent::RemoteControl`):
     /// the session can be continued from claude.ai/code or a phone. It lives
     /// in the agent CLI, so the idle sweeps leave the connection alone while
@@ -1019,7 +1018,6 @@ impl SessionState {
         crate::acp::connection::ClaudeSessionOptions {
             prompt_suggestions: self.wants_prompt_suggestions,
             settings: self.claude_settings.clone(),
-            readonly_ask: self.readonly_ask_row.is_some(),
         }
     }
 
@@ -1080,7 +1078,6 @@ impl SessionState {
             prompt_suggestion: None,
             wants_prompt_suggestions,
             claude_settings: None,
-            readonly_ask_row: None,
             remote_control: None,
             clear_context_restart_pending: false,
             selectors_ready: false,

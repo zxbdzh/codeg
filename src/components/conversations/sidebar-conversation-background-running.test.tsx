@@ -6,23 +6,17 @@ import enMessages from "@/i18n/messages/en.json"
 import type { DbConversationSummary } from "@/lib/types"
 import { SidebarConversationCard } from "./sidebar-conversation-card"
 
-// 这个文件只验证“回合结束后后台任务还在跑”时的行状态：连接活动由 mock 直接
-// 给出，async 任务表 → running 的规则在 conversation-pane-status.test.ts 覆盖。
+// 回合结束后仍有后台任务时，连接活动将其标记为运行中；
+// async 任务表 → running 的规则在 conversation-pane-status.test.ts 覆盖。
 const activity = vi.hoisted(() => ({ kind: null as "running" | null }))
-const backendRunning = vi.hoisted(() => ({ value: false }))
 vi.mock("@/hooks/use-connection-activity", () => ({
   // 与真实 hook 一致：手工标记完成会直接判定为 completed。
   useConnectionActivity: (_key: string, status?: string) =>
     status === "completed" ? "completed" : activity.kind,
 }))
-// 无连接时侧栏会去问后端连接清单；这里直接给答案，避免测试里起轮询。
-vi.mock("@/hooks/use-background-conversation-running", () => ({
-  useBackgroundConversationRunning: () => backendRunning.value,
-}))
 
 afterEach(() => {
   activity.kind = null
-  backendRunning.value = false
 })
 
 function conv(status: DbConversationSummary["status"]): DbConversationSummary {
@@ -75,19 +69,5 @@ describe("SidebarConversationCard background work", () => {
     const { queryByTitle, getByText } = renderCard("pending_review")
     expect(queryByTitle("Running")).toBeNull()
     expect(getByText("now")).toBeTruthy()
-  })
-
-  it("keeps running after the tab closes, when only the backend still knows", () => {
-    // 刷新或关标签页后前端没有连接对象，运行标记由后端清单兜底。
-    backendRunning.value = true
-    const { getByTitle, queryByText } = renderCard("pending_review")
-    expect(getByTitle("Running")).toBeTruthy()
-    expect(queryByText("now")).toBeNull()
-  })
-
-  it("lets a manual completion win over the backend fallback", () => {
-    backendRunning.value = true
-    const { queryByTitle } = renderCard("completed")
-    expect(queryByTitle("Running")).toBeNull()
   })
 })

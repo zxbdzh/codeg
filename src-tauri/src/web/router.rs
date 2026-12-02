@@ -147,14 +147,6 @@ pub fn build_router_with_srn(
             post(handlers::session_info::set_session_info_settings),
         )
         .route(
-            "/get_browser_tools_settings",
-            post(handlers::browser_tools::get_browser_tools_settings),
-        )
-        .route(
-            "/set_browser_tools_settings",
-            post(handlers::browser_tools::set_browser_tools_settings),
-        )
-        .route(
             "/get_computer_tools_settings",
             post(handlers::computer_tools::get_computer_tools_settings),
         )
@@ -294,14 +286,6 @@ pub fn build_router_with_srn(
         .route(
             "/create_ask_conversation",
             post(handlers::conversations::create_ask_conversation),
-        )
-        .route(
-            "/get_readonly_ask_capability",
-            post(handlers::conversations::get_readonly_ask_capability),
-        )
-        .route(
-            "/create_readonly_ask_conversation",
-            post(handlers::conversations::create_readonly_ask_conversation),
         )
         .route(
             "/list_ask_conversations",
@@ -1872,19 +1856,6 @@ pub fn build_router_with_srn(
             post(handlers::custom_skills::custom_delete_skills),
         )
         // ─── Office tools ───
-        // ─── Web-mode port bridge (dev servers on the host, shown in an iframe) ───
-        .route(
-            "/browser_bridge_status",
-            post(handlers::browser_bridge::browser_bridge_status),
-        )
-        .route(
-            "/browser_bridge_open",
-            post(handlers::browser_bridge::browser_bridge_open),
-        )
-        .route(
-            "/browser_bridge_close",
-            post(handlers::browser_bridge::browser_bridge_close),
-        )
         .route(
             "/officecli_detect",
             post(handlers::office_tools::officecli_detect),
@@ -2633,10 +2604,6 @@ pub fn build_router_with_srn(
     // WebSocket routes (auth via Sec-WebSocket-Protocol)
     let ws_route = Router::new()
         .route("/ws/events", get(ws::ws_handler))
-        .route(
-            crate::web::browser_tunnel::frame::TUNNEL_PATH,
-            get(crate::web::browser_tunnel::ws_handler),
-        )
         .layer(middleware::from_fn(move |req, next| {
             auth::require_auth(req, next, web_auth_for_ws.clone())
         }));
@@ -2702,15 +2669,6 @@ pub fn build_router_with_srn(
         // proxy's progress source) and SSE stays unbuffered; see
         // `web::compression`.
         .layer(crate::web::compression::compression_layer())
-        // Outermost, and outside everything above on purpose: a request
-        // addressed to a bridge hostname is a dev server's, not codeg's, and
-        // is answered by the bridge exactly as a listener of its own would —
-        // no CORS, no compression, no body limit, no static fallback. Only
-        // when `CODEG_BRIDGE_HOST_PATTERN` is set; every other request goes
-        // straight through. See `web::browser_bridge`.
-        .layer(middleware::from_fn(
-            crate::web::browser_bridge::route_by_host,
-        ))
 }
 
 /// Only `/_next/static/` is fingerprinted: a new build puts its scripts and

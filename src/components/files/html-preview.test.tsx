@@ -43,20 +43,7 @@ import {
 } from "@/lib/browser/browser-prefs"
 
 const CAPS: BrowserCapabilities = {
-  available: true,
-  surface: "child",
-  platform: "macos",
-  channel: "native",
-  reasons: [],
-  isolatedStorage: true,
-  proxy: { url: null, applies: "live", reason: null },
-  downloadsDir: "/Users/dev/Downloads",
-  policy: { enabled: true, managedRules: [], managedSource: null },
   docGuest: true,
-  profiles: true,
-  signInUserAgent: true,
-  ownedWindowControls: false,
-  remoteEgress: false,
 }
 
 function tab(id = "file:%2Ftmp%2Fa.html"): FileWorkspaceTab {
@@ -105,7 +92,7 @@ describe("HtmlPreview engine choice", () => {
     expect(screen.queryByTestId("doc-guest")).not.toBeInTheDocument()
     expect(screen.getByTitle("HTML preview")).toBeInTheDocument()
     expect(
-      screen.queryByLabelText("Use built-in browser preview")
+      screen.queryByLabelText("Use native HTML preview")
     ).not.toBeInTheDocument()
   })
 
@@ -121,7 +108,7 @@ describe("HtmlPreview engine choice", () => {
     await flush()
     expect(screen.getByTitle("HTML preview")).toBeInTheDocument()
     expect(
-      screen.queryByLabelText("Use built-in browser preview")
+      screen.queryByLabelText("Use native HTML preview")
     ).not.toBeInTheDocument()
   })
 
@@ -132,7 +119,7 @@ describe("HtmlPreview engine choice", () => {
     expect(screen.getByTitle("HTML preview")).toBeInTheDocument()
     expect(screen.queryByTestId("doc-guest")).not.toBeInTheDocument()
     expect(
-      screen.queryByLabelText("Use built-in browser preview")
+      screen.queryByLabelText("Use native HTML preview")
     ).not.toBeInTheDocument()
   })
 
@@ -143,7 +130,7 @@ describe("HtmlPreview engine choice", () => {
     expect(screen.getByTitle("HTML preview")).toBeInTheDocument()
 
     // The inline header offers the guest; the guest's menu offers inline.
-    fireEvent.click(screen.getByLabelText("Use built-in browser preview"))
+    fireEvent.click(screen.getByLabelText("Use native HTML preview"))
     expect(screen.getByTestId("doc-guest")).toBeInTheDocument()
     fireEvent.click(screen.getByText("inline please"))
     await flush()

@@ -153,32 +153,6 @@ describe("FileWorkspaceHeader", () => {
     expect(container.firstChild).not.toBeNull()
   })
 
-  it("self-hides for a browser tab, whose toolbar is its own header", () => {
-    // Two rows of chrome above a web page is one too many: the page title is
-    // already on the tab, and the toolbar below names the page better. Every
-    // action this header carries is `kind: "file"` only, so nothing is lost.
-    mocks.activeFileTab = {
-      id: "browser:abc",
-      kind: "browser",
-      folderId: null,
-      title: "Example",
-      description: null,
-      path: null,
-      language: "browser",
-      content: "",
-      loading: false,
-      readonly: true,
-      browser: {
-        initialUrl: "https://example.com/",
-        openerTabId: null,
-        profile: "default",
-      },
-    } as FileWorkspaceTab
-    const { container } = renderHeader()
-    expect(container.firstChild).toBeNull()
-    expect(screen.queryByText("Example")).toBeNull()
-  })
-
   it("renders nothing with no active tab", () => {
     const { container } = renderHeader()
     expect(container.firstChild).toBeNull()

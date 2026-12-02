@@ -18,7 +18,7 @@
  * workspaces are a submenu of their own beside it (the desktop's only), the
  * local workspace is one row (in a remote workspace window only: it is about
  * which window, not which project), and the two window-level extras (a
- * browser tab, the desktop pet) are rows of their own after them. Search and
+ * the desktop pet) are rows of their own after them. Search and
  * the per-folder session actions (manage / import) are the deliberate omissions —
  * search has a permanent button in the window's top-left chrome, and the
  * session actions are folder-scoped, so they live where a folder is: "Manage
@@ -44,7 +44,6 @@ import {
   FolderGit2,
   FolderOpen,
   FolderOpenDot,
-  Globe,
   LayoutTemplate,
   ListTodo,
   Map as MapIcon,
@@ -71,12 +70,9 @@ import { useAutomationsView } from "@/contexts/automations-view-context"
 import { useHarnessView } from "@/contexts/harness-view-context"
 import { useTasksView } from "@/contexts/tasks-view-context"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
-import { useOptionalWorkspaceActions } from "@/contexts/workspace-context"
 import { useRemoteWorkspaceConnections } from "@/hooks/use-remote-workspace-connections"
 import { openProjectBootWindow } from "@/lib/api"
 import { toErrorMessage } from "@/lib/app-error"
-import { BLANK_PAGE_URL } from "@/lib/browser/browser-url"
-import { useBrowserCapabilities } from "@/lib/browser/use-browser-capabilities"
 import { openPetWindow } from "@/lib/pet/api"
 import { isRemoteDesktopWindow } from "@/lib/platform"
 import { openLocalWorkspace } from "@/lib/remote-workspace"
@@ -97,11 +93,9 @@ export function useQuickActions() {
   const { unseenFailures } = useAutomationsView()
   const { attentionCount } = useTasksView()
   const { updatesCount: harnessUpdates } = useHarnessView()
-  const { setRoute, openConversations } = useWorkbenchRoute()
+  const { setRoute } = useWorkbenchRoute()
   // The file tab strip carries the other "+" for this; the launcher covers the
   // case that strip cannot — with no file tab open there is no strip at all.
-  const openBrowserTab = useOptionalWorkspaceActions()?.openBrowserTab ?? null
-  const browserCapabilities = useBrowserCapabilities()
 
   const [folderDialogOpen, setFolderDialogOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
@@ -132,15 +126,6 @@ export function useQuickActions() {
     })
   }, [tRemote])
 
-  // The file column — where browser tabs live — only exists on the
-  // conversations route; every other workbench route is rendered in its place.
-  // So return there first, or the new tab would open somewhere off screen.
-  const handleOpenBrowser = useCallback(() => {
-    if (!openBrowserTab) return
-    openConversations()
-    openBrowserTab(BLANK_PAGE_URL)
-  }, [openBrowserTab, openConversations])
-
   // Summoning fails when no pet has been made active yet (the backend refuses
   // rather than opening an empty window), so surface that instead of a silent
   // no-op — the fix lives in Settings › Appearance › Pets.
@@ -157,8 +142,6 @@ export function useQuickActions() {
     attentionCount,
     harnessUpdates,
     setRoute,
-    openBrowserTab,
-    browserAvailable: browserCapabilities?.available ?? false,
     desktop,
     remoteConnections,
     refreshRemote,
@@ -166,7 +149,6 @@ export function useQuickActions() {
     remoteWindow,
     handleProjectBoot,
     handleOpenLocal,
-    handleOpenBrowser,
     handleShowPet,
     folderDialogOpen,
     setFolderDialogOpen,
@@ -191,8 +173,6 @@ export function QuickActionsItems({ actions }: { actions: QuickActions }) {
     attentionCount,
     harnessUpdates,
     setRoute,
-    openBrowserTab,
-    browserAvailable,
     desktop,
     remoteConnections,
     refreshRemote,
@@ -200,16 +180,11 @@ export function QuickActionsItems({ actions }: { actions: QuickActions }) {
     remoteWindow,
     handleProjectBoot,
     handleOpenLocal,
-    handleOpenBrowser,
     handleShowPet,
     setFolderDialogOpen,
     setCloneOpen,
     setRemoteManageOpen,
   } = actions
-  // Web 端需要先打开空白标签才能显示桥接错误或输入地址，不能因为
-  // 能力探测暂时失败就把唯一入口隐藏掉。
-  const browserRow = openBrowserTab !== null && (!desktop || browserAvailable)
-
   return (
     <>
       {/* Every full-page workbench route the sidebar lists, in the sidebar's
@@ -357,14 +332,6 @@ export function QuickActionsItems({ actions }: { actions: QuickActions }) {
         />
       )}
 
-      {/* 没有文件标签时也能打开浏览器，Web 端只需后端启用预览桥。 */}
-      {browserRow && (
-        <MenuRow
-          icon={<Globe />}
-          label={t("browserTab")}
-          onSelect={handleOpenBrowser}
-        />
-      )}
       {desktop && (
         <MenuRow
           icon={<PawPrint />}

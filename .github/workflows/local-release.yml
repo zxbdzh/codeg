@@ -1,0 +1,140 @@
+name: Local Windows Release
+
+on:
+  push:
+    # release.yml 的否定 tag pattern 也必须同步保留，二者合起来才隔离本地 tag。
+    tags:
+      - "v*-local.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Fetch local/core release baseline
+        run: git fetch --no-tags origin local/core:refs/remotes/origin/local/core
+
+      - name: Validate tag, versions, and baseline ancestry
+        run: node scripts/check-local-release.mjs --tag "$GITHUB_REF_NAME" --assert-ancestor "$GITHUB_SHA"
+
+  build:
+    needs: validate
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          shared-key: local-windows-x64
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint .
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Prepare Windows sidecars
+        run: pnpm tauri:prepare-sidecars --target x86_64-pc-windows-msvc
+
+      - name: Verify all bundled sidecars exist
+        shell: pwsh
+        run: |
+          $sidecars = @('codeg-mcp', 'codeg-computer-helper', 'codeg-cli')
+          foreach ($name in $sidecars) {
+            $path = "src-tauri/binaries/$name-x86_64-pc-windows-msvc.exe"
+            if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) {
+              throw "Required Tauri sidecar is missing or empty: $path"
+            }
+          }
+
+      - name: Build Windows x64 NSIS installer
+        env:
+          # sidecars 已显式构建并检查；跳过 beforeBuildCommand 中重复的 Cargo 编译。
+          CODEG_SKIP_SIDECAR: "1"
+        run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Verify installer and sidecars
+        shell: pwsh
+        run: |
+          $bundle = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
+          $setups = @(Get-ChildItem $bundle -Filter '*-setup.exe' -File)
+          if ($setups.Count -ne 1 -or $setups[0].Length -eq 0) {
+            throw "Expected one non-empty NSIS setup executable in $bundle"
+          }
+
+          # Tauri 外部二进制缺失时会使打包失败；同时核对 Cargo 输出与 staging 文件，避免漏包。
+          $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
+          foreach ($name in @('codeg-mcp', 'codeg-computer-helper', 'codeg-cli')) {
+            foreach ($path in @(
+              "$release/$name.exe",
+              "src-tauri/binaries/$name-x86_64-pc-windows-msvc.exe"
+            )) {
+              if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) {
+                throw "Required bundled sidecar is missing or empty: $path"
+              }
+            }
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item $setups[0].FullName 'dist/codeg-windows-x64-setup.exe'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-windows-x64-installer
+          path: dist/codeg-windows-x64-setup.exe
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: local-windows-x64-installer
+          path: dist
+
+      - name: Create checksum and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=dist/codeg-windows-x64-setup.exe
+          hash=$(sha256sum "$file" | cut -d ' ' -f 1)
+          printf '%s  %s\n' "$hash" "$(basename "$file")" > "$file.sha256"
+          gh release create "$GITHUB_REF_NAME" "$file" "$file.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Codeg $GITHUB_REF_NAME" \
+            --notes "Windows x64 自用测试版。请下载安装包手动更新，安装包未签名。" \
+            --prerelease

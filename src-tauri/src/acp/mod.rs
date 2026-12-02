@@ -6,7 +6,6 @@ pub(crate) mod antigravity_gateway;
 pub mod antigravity_login;
 pub mod background_watch;
 pub mod binary_cache;
-pub mod browser_tools;
 pub mod chat_authoring;
 pub mod claude_model_picker;
 pub mod codex_catalog_commit;

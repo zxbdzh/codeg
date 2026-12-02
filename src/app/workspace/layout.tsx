@@ -6,12 +6,7 @@ import {
 } from "@/stores/tab-store"
 import { leafIds } from "@/lib/tab-group-layout"
 import { useFolderTabsStore } from "@/stores/folder-tabs-store"
-import { BrowserEvalConfirm } from "@/components/browser/browser-eval-confirm"
 import { BrowserEventsBridge } from "@/components/browser/browser-events-bridge"
-import { BrowserScreenshotMarkupHost } from "@/components/browser/browser-screenshot-markup"
-import { BrowserServiceBridge } from "@/components/browser/browser-service-bridge"
-import { BrowserTabsPersistence } from "@/components/browser/browser-tabs-persistence"
-import { BrowserTabsSuspender } from "@/components/browser/browser-tabs-suspender"
 import {
   Suspense,
   useMemo,
@@ -82,7 +77,6 @@ import { FILL_MODE_STYLE } from "@/lib/workspace-background"
 import { TabBar } from "@/components/tabs/tab-bar"
 import { ConversationPaneSwitcher } from "@/components/layout/conversation-pane-switcher"
 import { TerminalPanel } from "@/components/terminal/terminal-panel"
-import { SideQuestionHost } from "@/components/conversations/side-question-host"
 import { AuxPanel } from "@/components/layout/aux-panel"
 import { ChromeReserve } from "@/components/layout/chrome-reserve"
 import { LeftEdgeChrome } from "@/components/layout/left-edge-chrome"
@@ -1539,21 +1533,6 @@ function WorkspaceLayoutInner({ children }: { children: React.ReactNode }) {
                     <TabProvider>
                       <TabKeysSync />
                       <BrowserEventsBridge />
-                      {/* Beside the events bridge and not inside it: that one
-                          stops where no built-in browser exists, and a local
-                          server is worth hearing about in web mode too (the
-                          port bridge can show it). */}
-                      <BrowserServiceBridge />
-                      {/* Mounted beside the bridge, not inside a tab: the tab
-                          an agent asks to run code on is usually not the one
-                          the person is looking at. */}
-                      <BrowserEvalConfirm />
-                      {/* Here and not in the browser tab it is opened from:
-                          only the tab on screen is mounted, and a tab opening
-                          on its own would take the marks with it. */}
-                      <BrowserScreenshotMarkupHost />
-                      <BrowserTabsPersistence />
-                      <BrowserTabsSuspender />
                       <HeavyPluginsWarmup />
                       <WorkspaceRestoreNotices />
                       {/* Always mounted: external-change conflicts must be
@@ -1613,11 +1592,9 @@ function WorkspaceLayoutInner({ children }: { children: React.ReactNode }) {
                                               page's own ?harness=, or the address
                                               PetFocusBridge claimed. */}
                                           <HarnessLinkBootstrap />
-                                          <SideQuestionHost>
-                                            <FolderLayoutShell>
-                                              {children}
-                                            </FolderLayoutShell>
-                                          </SideQuestionHost>
+                                          <FolderLayoutShell>
+                                            {children}
+                                          </FolderLayoutShell>
                                         </WorkbenchRouteProvider>
                                       </PersonalAgentViewScope>
                                     </PersonalAgentProvider>

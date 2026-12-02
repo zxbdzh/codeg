@@ -2656,36 +2656,6 @@ pub async fn create_ask_conversation(
     .await
 }
 
-#[cfg(feature = "tauri-runtime")]
-#[tauri::command]
-pub async fn get_readonly_ask_capability(
-    app: tauri::AppHandle,
-    db: tauri::State<'_, AppDatabase>,
-    manager: tauri::State<'_, crate::acp::manager::ConnectionManager>,
-    parent_conversation_id: i32,
-) -> Result<crate::acp::readonly_ask::Capability, AppCommandError> {
-    let data_dir = app.path().app_data_dir()
-        .map(|path| crate::paths::resolve_effective_data_dir(&path))
-        .unwrap_or_else(|_| crate::paths::codeg_home_dir());
-    Ok(crate::acp::readonly_ask::capability(&db, &manager, &data_dir, parent_conversation_id).await)
-}
-
-#[cfg(feature = "tauri-runtime")]
-#[tauri::command]
-pub async fn create_readonly_ask_conversation(
-    app: tauri::AppHandle,
-    db: tauri::State<'_, AppDatabase>,
-    manager: tauri::State<'_, crate::acp::manager::ConnectionManager>,
-    parent_conversation_id: i32,
-    request_id: String,
-    title: Option<String>,
-) -> Result<crate::acp::readonly_ask::Created, AppCommandError> {
-    let data_dir = app.path().app_data_dir()
-        .map(|path| crate::paths::resolve_effective_data_dir(&path))
-        .unwrap_or_else(|_| crate::paths::codeg_home_dir());
-    crate::acp::readonly_ask::create(&db, &manager, &EventEmitter::from_app(&app), &data_dir, parent_conversation_id, request_id, title).await
-}
-
 /// The ask conversations listed under `parent_conversation_id`'s Session
 /// Details, newest first.
 pub async fn list_ask_conversations_core(

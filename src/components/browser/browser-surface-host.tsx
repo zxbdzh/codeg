@@ -11,21 +11,14 @@ import {
   useState,
 } from "react"
 
-import type { BrowserWorkspaceTab } from "@/contexts/workspace-context"
 import { useWorkspaceView } from "@/contexts/workspace-context"
 import { useOptionalWorkbenchRoute } from "@/contexts/workbench-route-context"
 import { useOverlayHostHidden } from "@/components/ui/overlay-host-hidden"
 import {
   browserFreezeFrame,
-  browserOpenTab,
   browserSetBounds,
   browserSetVisible,
 } from "@/lib/browser/browser-api"
-import {
-  browserProfileExists,
-  DEFAULT_BROWSER_PROFILE_ID,
-  getBrowserPrefs,
-} from "@/lib/browser/browser-prefs"
 import { browserClose } from "@/lib/browser/browser-api"
 import {
   browserHostsShowing,
@@ -35,14 +28,11 @@ import {
   hasSurfaceClaim,
   markBrowserCreatePending,
   markBrowserHostShowing,
-  markBrowserTabHidden,
-  markBrowserTabShown,
   releaseBrowserTab,
   runSurfaceOp,
   setBrowserTabState,
   settleBrowserCreate,
   surfaceClaimIsCurrent,
-  useBrowserBoundsResync,
   useBrowserCreateOutcome,
   useBrowserTabState,
 } from "@/lib/browser/browser-tab-store"
@@ -53,7 +43,6 @@ import {
   useNativeSurfaceOcclusionPassive,
 } from "@/lib/browser/native-surface-occlusion"
 import type { Bounds, BrowserTabState } from "@/lib/browser/types"
-import { browserTabBackendId } from "@/lib/file-tab-id"
 import { cn } from "@/lib/utils"
 import { isDesktop } from "@/lib/transport"
 import { disposeTauriListener } from "@/lib/tauri-listener"
@@ -164,11 +153,7 @@ export interface NativeSurfaceHostProps {
    *  (the workspace tab id for a browser tab; a key of its own for a
    *  document guest hosted by a file tab). */
   storeKey: string
-  /** Create the surface at these bounds, its page at this zoom (see
-   *  `zoom`); resolves to its first state. Keep the identity stable for the
-   *  life of the mount (memoize it): a new identity only re-syncs, never
-   *  re-creates. */
-  create: (bounds: Bounds, zoom: number | null) => Promise<BrowserTabState>
+  create: (bounds: Bounds) => Promise<BrowserTabState>
   /** Tear the surface down when this host unmounts. A browser tab's surface
    *  belongs to its tab record and merely hides (the record outlives every
    *  host); a document guest belongs to the preview on screen and goes with
@@ -184,16 +169,6 @@ export interface NativeSurfaceHostProps {
   /** Shown in the slot while the create is on its way — worth saying when it
    *  takes a moment, as a remote tab's does (a tunnel to open, a probe). */
   pendingLabel?: string
-  /** The page zoom while the tab emulates a device — below 1 when its frame
-   *  is smaller than the device (`fitDeviceFrame` says how much). `null` (the
-   *  default) when it does not: the page's zoom is then not ours to set.
-   *  Pushed together with the bounds. */
-  zoom?: number | null
-  /** Changes whenever the layout may have MOVED this placeholder without
-   *  resizing it — a device frame re-centred in a stage that grew. Nothing
-   *  this host measures says so on its own: its ResizeObserver only hears
-   *  about size, and the poll that would notice is half a second away. */
-  layoutKey?: string
 }
 
 /**
@@ -216,8 +191,6 @@ export function NativeSurfaceHost({
   className,
   showCreateError = true,
   pendingLabel,
-  zoom = null,
-  layoutKey,
 }: NativeSurfaceHostProps) {
   const ref = useRef<HTMLDivElement | null>(null)
   const [nativeScale, setNativeScale] = useState<number | null>(
@@ -251,9 +224,6 @@ export function NativeSurfaceHost({
     }
   }, [])
   const lastBoundsRef = useRef<Bounds | null>(null)
-  // The zoom last pushed with those bounds. `undefined` = unknown: another
-  // host may have zoomed the surface since (each fits it to its own slot).
-  const lastZoomRef = useRef<number | null | undefined>(undefined)
   const lastVisibleRef = useRef<boolean | null>(null)
   // Whichever host of this tab asked, the answer is every host's.
   const createOutcome = useBrowserCreateOutcome(storeKey)
@@ -281,25 +251,13 @@ export function NativeSurfaceHost({
   const routeVisible = besideRoute || (route ? route.isConversations : true)
   // The whole workspace surface is CSS-hidden under a full-page route.
   const hostHidden = useOverlayHostHidden()
-  // Whether this tab has a page to leave a still of. A surface that has never
-  // committed a document — just created, or still on its way to its first
-  // page — has nothing to freeze, and hiding it would put an empty pane under
-  // the toast that asked for it. A COMMITTED blank page is not one of those:
-  // the empty tab's own page is a document like any other (the backend paints
-  // it in the app's colours — see `browser::blank_page`), and so is the one a
-  // popup's opener writes into. An overlay the user opened still gets its way
-  // (they are looking at the overlay, not at the pane); a notice does not.
+  // 没有已加载的文档可供冻结时，轻提示不遮住原生预览。
   const state = useBrowserTabState(storeKey)
   const showsDocument = state !== null && !state.error && !!state.url
   const noticeOnly = occluded && passiveOcclusion && !fallbackOverlay
   const occludedNow = occluded && (!noticeOnly || showsDocument)
   const onScreen = !hidden && routeVisible && !hostHidden
   const shouldShow = onScreen && !occludedNow && !fallbackOverlay
-  // A page in its own window is not over this window's toast — it is not over
-  // anything of ours at all — so a notice is no reason to take a whole window
-  // off the screen. Overlays keep their say over it, as they always had.
-  const windowShouldShow =
-    onScreen && !(occluded && !noticeOnly) && !fallbackOverlay
   // Hidden ONLY because an overlay is open over it: the placeholder stays on
   // screen, so it is worth a freeze frame. The other reasons (error page,
   // full-page route, hidden column) take the placeholder off screen too.
@@ -327,33 +285,12 @@ export function NativeSurfaceHost({
   const sync = useCallback(() => {
     const el = ref.current
     if (!el || nativeScale === null) return
-    // An owned window is not fitted to this element — the placeholder is
-    // invisible by design — so only the "is this tab on screen" signals
-    // apply, and there are no bounds to push.
-    if (getBrowserTabState(storeKey)?.surface === "window") {
-      if (lastVisibleRef.current !== windowShouldShow) {
-        setLastVisible(windowShouldShow)
-        // Another host still shows the tab: hiding it is not this one's call.
-        if (!windowShouldShow && browserHostsShowing(storeKey) > 0) return
-        void browserSetVisible(
-          backendId,
-          windowShouldShow,
-          !windowShouldShow
-        ).catch(() => {})
-      }
-      return
-    }
     const bounds = measure(el, nativeScale)
     const visible =
       shouldShow && bounds.width > 0 && bounds.height > 0 && elementVisible(el)
-    if (
-      visible &&
-      (lastZoomRef.current !== zoom ||
-        !sameBounds(lastBoundsRef.current, bounds))
-    ) {
+    if (visible && !sameBounds(lastBoundsRef.current, bounds)) {
       lastBoundsRef.current = bounds
-      lastZoomRef.current = zoom
-      void browserSetBounds(backendId, bounds, zoom).catch(() => {})
+      void browserSetBounds(backendId, bounds).catch(() => {})
     }
     if (lastVisibleRef.current !== visible) {
       setLastVisible(visible)
@@ -425,27 +362,15 @@ export function NativeSurfaceHost({
     setLastVisible,
     shouldShow,
     storeKey,
-    windowShouldShow,
-    zoom,
   ])
 
-  // Whether this tab currently has a live surface. Also the re-creation
-  // signal: if the state goes away while this host is mounted — the tab was
-  // released by the background unload just as the user switched to it — the
-  // effect below runs again and loads the page instead of leaving a blank
-  // pane behind.
   const loaded = state !== null
 
-  // Create the surface once per tab record; adopted popups and re-mounts
-  // already have one (the store knows about it). A record whose surface was
-  // released (background unload) is "not loaded" again and gets a new one
-  // here, at the URL the record was updated to.
   useEffect(() => {
     const el = ref.current
     if (!el || nativeScale === null) return
     if (getBrowserTabState(storeKey)) {
       lastBoundsRef.current = null
-      lastZoomRef.current = undefined
       setLastVisible(null)
       sync()
       return
@@ -457,13 +382,12 @@ export function NativeSurfaceHost({
     }
     const bounds = measure(el, nativeScale)
     lastBoundsRef.current = bounds
-    lastZoomRef.current = zoom
-    // The surface is created visible, at these bounds and this zoom.
+    // 创建请求和同一文档此前的关闭请求按顺序送达后端。
     setLastVisible(true)
     markBrowserCreatePending(storeKey)
     // Queued per tab id: a close issued for an earlier generation must reach
     // the backend before this create, never after it.
-    runSurfaceOp(backendId, () => create(bounds, zoom))
+    runSurfaceOp(backendId, () => create(bounds))
       .then((next) => {
         if (!surfaceClaimIsCurrent(backendId, token)) {
           // Someone else claimed this id meanwhile: their own create is
@@ -477,16 +401,7 @@ export function NativeSurfaceHost({
           }
           return
         }
-        // Seed, never overwrite. This answer was decided before the page had
-        // begun to load, so it is the OLDEST state this tab will ever have —
-        // and on WKWebView the answer to an `invoke` and the eval that
-        // delivers an event are not ordered against each other (the same race
-        // `TauriTransport.subscribe` works around), so a `browser://state`
-        // for a page that has already committed can arrive first. Writing
-        // this over it would put the tab back to `loading` with nothing left
-        // to correct it: an empty tab's `about:blank` commits in
-        // microseconds and then emits nothing ever again, which is exactly
-        // the tab that used to spin for the rest of the session.
+        // 命令回复可能晚于加载事件，不能用初始状态覆盖已提交的文档。
         if (!getBrowserTabState(storeKey)) setBrowserTabState(next)
         settleBrowserCreate(storeKey)
         // Nobody is showing the tab any more — its host went away while the
@@ -543,29 +458,12 @@ export function NativeSurfaceHost({
     sync()
   }, [
     sync,
-    layoutKey,
     view.mode,
     view.activePane,
     view.filesMaximized,
     view.conversationMaximized,
     routeVisible,
   ])
-
-  // Something OTHER than this host moved the surface, so the bounds it last
-  // pushed are no longer where the page is — and since the placeholder has
-  // not moved, nothing it measures says so. Forget what was pushed and push
-  // again. Raised when a web inspector closes: one that had been docked into
-  // the window leaves the page filling it afterwards (see
-  // `shim/macos.rs::prefer_detached_inspector`) with nothing in the layout
-  // changing on the way back.
-  const boundsResync = useBrowserBoundsResync(storeKey)
-  const seenResyncRef = useRef(boundsResync)
-  useEffect(() => {
-    if (seenResyncRef.current === boundsResync) return
-    seenResyncRef.current = boundsResync
-    lastBoundsRef.current = null
-    sync()
-  }, [boundsResync, sync])
 
   // Mount = the tab is on screen; unmount = it is no longer (another tab took
   // the pane, the drawer closed, the panel went away). A browser tab's
@@ -574,14 +472,12 @@ export function NativeSurfaceHost({
   // been off screen. A document guest is torn down: it is the preview's, and
   // the preview is gone.
   useEffect(() => {
-    markBrowserTabShown(storeKey)
     return () => {
       if (lastVisibleRef.current === true) {
         markBrowserHostShowing(storeKey, false)
       }
       lastVisibleRef.current = null
       hideSeqRef.current += 1
-      markBrowserTabHidden(storeKey)
       if (destroyOnUnmount) {
         releaseBrowserTab(storeKey)
       } else if (browserHostsShowing(storeKey) === 0) {
@@ -646,78 +542,5 @@ export function NativeSurfaceHost({
         </div>
       ) : null}
     </div>
-  )
-}
-
-/**
- * The surface host of a browser tab: the workspace tab record names the
- * backend id and the URL, and the surface is created with the preferences
- * read at that moment (a surface cannot change its inspector or its kind
- * after it exists, so a settings change applies to new tabs).
- */
-export function BrowserSurfaceHost({
-  tab,
-  hidden = false,
-  className,
-  egress = null,
-  showCreateError,
-  pendingLabel,
-  zoom,
-  layoutKey,
-}: {
-  tab: BrowserWorkspaceTab
-  /** Force-hide (e.g. while a DOM error page replaces the page). */
-  hidden?: boolean
-  className?: string
-  /** The remote connection a remote tab's page goes through (see
-   *  `browserOpenTab`); null for a tab of this computer. */
-  egress?: number | null
-  showCreateError?: boolean
-  pendingLabel?: string
-  /** See `NativeSurfaceHost`: the device frame's (`BrowserDeviceStage`). */
-  zoom?: number | null
-  layoutKey?: string
-}) {
-  const backendId = browserTabBackendId(tab.id)
-  const initialUrl = tab.browser.initialUrl
-  const profile = tab.browser.profile
-  const folderId = tab.folderId
-  const create = useCallback(
-    (bounds: Bounds, zoom: number | null) => {
-      const prefs = getBrowserPrefs()
-      return browserOpenTab({
-        tabId: backendId ?? "",
-        url: initialUrl,
-        bounds,
-        zoom,
-        folderId,
-        surface: prefs.surfaceOverride,
-        devtools: prefs.devtools,
-        // The record is moved to the default profile when its own is
-        // deleted; should a create run before that reaches this window, the
-        // backend still must not recreate the deleted store.
-        profile: browserProfileExists(prefs, profile)
-          ? profile
-          : DEFAULT_BROWSER_PROFILE_ID,
-        egress,
-      })
-    },
-    [backendId, egress, folderId, initialUrl, profile]
-  )
-  // A browser tab always has a backend id; anything else is not a browser
-  // tab and gets no surface.
-  if (!backendId) return null
-  return (
-    <NativeSurfaceHost
-      backendId={backendId}
-      storeKey={tab.id}
-      create={create}
-      hidden={hidden}
-      className={className}
-      showCreateError={showCreateError}
-      pendingLabel={pendingLabel}
-      zoom={zoom}
-      layoutKey={layoutKey}
-    />
   )
 }

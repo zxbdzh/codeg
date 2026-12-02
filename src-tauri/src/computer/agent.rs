@@ -18,7 +18,32 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::browser::agent::GrantLevel;
+/// How much access a person granted. Kept here so browser and computer use the
+/// same wire value without either feature depending on the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum GrantLevel {
+    #[default]
+    None,
+    Read,
+    Control,
+}
+
+impl GrantLevel {
+    /// 检查当前授权是否覆盖某项操作所需的级别。
+    pub fn allows(self, required: GrantLevel) -> bool {
+        self.rank() >= required.rank()
+    }
+
+    // 显式列出顺序，新增级别时必须重新确认授权层级。
+    fn rank(self) -> u8 {
+        match self {
+            GrantLevel::None => 0,
+            GrantLevel::Read => 1,
+            GrantLevel::Control => 2,
+        }
+    }
+}
 
 use super::keys::Platform;
 use super::protocol::RawApp;

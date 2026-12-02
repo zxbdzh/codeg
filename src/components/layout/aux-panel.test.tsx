@@ -68,9 +68,6 @@ vi.mock("motion/react", async () => {
 vi.mock("./aux-panel-session-details-tab", () => ({
   SessionDetailsTab: () => <div data-testid="body-session_details" />,
 }))
-vi.mock("./aux-panel-side-question-tab", () => ({
-  SideQuestionTab: () => <div data-testid="body-side_question" />,
-}))
 vi.mock("./aux-panel-file-tree-tab", () => ({
   FileTreeTab: () => <div data-testid="body-file_tree" />,
 }))
@@ -152,7 +149,6 @@ const KEY = "workspace:right-sidebar-tab-order"
 /** The rail in the built-in order, by name. */
 const BUILT_IN = [
   "Session Details",
-  "Side questions",
   "Files",
   "Changes",
   "Commits",
@@ -171,7 +167,6 @@ const REVERSED: AuxPanelTab[] = [
   "git_log",
   "changes",
   "file_tree",
-  "side_question",
   "session_details",
 ]
 const REVERSED_NAMES = [...BUILT_IN].reverse()
@@ -381,7 +376,6 @@ describe("AuxPanel", () => {
       "To-dos",
       "Files",
       "Session Details",
-      "Side questions",
       "Issues",
       "Commits",
       "Changes",
@@ -405,7 +399,6 @@ describe("AuxPanel", () => {
       "Changes",
       "Files",
       "Session Details",
-      "Side questions",
     ])
   })
 
@@ -414,7 +407,6 @@ describe("AuxPanel", () => {
     const dragged = [
       "changes",
       "session_details",
-      "side_question",
       "file_tree",
       "git_log",
       "automations",
@@ -425,7 +417,6 @@ describe("AuxPanel", () => {
     const draggedNames = [
       "Changes",
       "Session Details",
-      "Side questions",
       "Files",
       "Commits",
       "Automations",
@@ -476,7 +467,6 @@ describe("AuxPanel", () => {
     fireEvent.keyDown(changes, { key: "ArrowUp", altKey: true })
     expect(railTabs()).toEqual([
       "Session Details",
-      "Side questions",
       "Changes",
       "Files",
       "Commits",
@@ -487,7 +477,6 @@ describe("AuxPanel", () => {
     ])
     expect(storedOrder()).toEqual([
       "session_details",
-      "side_question",
       "changes",
       "file_tree",
       "git_log",
@@ -502,7 +491,7 @@ describe("AuxPanel", () => {
       key: "ArrowUp",
       altKey: true,
     })
-    expect(railTabs()[1]).toBe("Changes")
+    expect(railTabs()[0]).toBe("Changes")
     expect(screen.getByRole("tab", { name: "Changes" })).toHaveFocus()
     fireEvent.keyDown(screen.getByRole("tab", { name: "Changes" }), {
       key: "ArrowUp",
@@ -519,7 +508,7 @@ describe("AuxPanel", () => {
     expect(localStorage.getItem(KEY)).toBe(before)
 
     // Back down to where it started: the stored value goes with it.
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       fireEvent.keyDown(screen.getByRole("tab", { name: "Changes" }), {
         key: "ArrowDown",
         altKey: true,
@@ -555,19 +544,11 @@ describe("AuxPanel", () => {
       expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
         "Session Details"
       )
-      expect(rail()).toBeVisible()
-      expect(railTabs()).toEqual(["Session Details", "Side questions"])
+      expect(rail()).toHaveClass("hidden")
+      expect(railTabs()).toEqual(["Session Details"])
       expect(
         screen.getByRole("tabpanel", { name: "Session Details" })
       ).toBeInTheDocument()
-      fireEvent.mouseDown(screen.getByRole("tab", { name: "Side questions" }), {
-        button: 0,
-      })
-      expect(screen.getByTestId("body-side_question")).toBeVisible()
-      // 容器须继续传递可伸缩高度；实际输入框位置另由浏览器验收。
-      expect(
-        screen.getByRole("tabpanel", { name: "Side questions" })
-      ).toHaveClass("flex", "flex-col", "min-h-0")
     }
   )
 

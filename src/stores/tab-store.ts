@@ -1370,79 +1370,6 @@ function applyGroupInvariants() {
 /** Focus a tab and realign the per-group selection with it. The shared path
  *  for every activeTabId-only write (rawTabs writes get the same invariant
  *  pass via `recomputeTabs`). */
-/** 最近激活的标签顺序（最新的在前）。只用来决定哪些后台标签保持挂载：
- *  后台标签是 `visibility: hidden`，节点累积会拖慢每次切换，所以会话面板
- *  只保留最近几个的 DOM。不持久化，刷新后从空开始。 */
-const recentTabIdOrder: string[] = []
-const RECENT_TAB_ORDER_LIMIT = 32
-/** 快照必须保持引用稳定，useSyncExternalStore 用它判断是否变化。 */
-let recentTabIdOrderSnapshot: readonly string[] = []
-const recentTabIdOrderListeners = new Set<() => void>()
-
-function rememberActiveTab(tabId: string) {
-  if (recentTabIdOrder[0] === tabId) return
-  const i = recentTabIdOrder.indexOf(tabId)
-  if (i >= 0) recentTabIdOrder.splice(i, 1)
-  recentTabIdOrder.unshift(tabId)
-  if (recentTabIdOrder.length > RECENT_TAB_ORDER_LIMIT) {
-    recentTabIdOrder.length = RECENT_TAB_ORDER_LIMIT
-  }
-  recentTabIdOrderSnapshot = [...recentTabIdOrder]
-  for (const listener of recentTabIdOrderListeners) listener()
-}
-
-export function subscribeRecentTabIdOrder(listener: () => void): () => void {
-  recentTabIdOrderListeners.add(listener)
-  return () => {
-    recentTabIdOrderListeners.delete(listener)
-  }
-}
-
-export function getRecentTabIdOrder(): readonly string[] {
-  return recentTabIdOrderSnapshot
-}
-
-/** 有进行中活动的标签：回合未结束、消息队列非空、附件在传、历史消息在编辑。
- *  这些状态只存在会话视图的组件里，卸载即丢，所以挂载淘汰必须绕开它们。
- *  引用计数，允许多个来源同时 pin 同一个标签。 */
-const keepAlivePins = new Map<string, number>()
-/** 快照必须保持引用稳定，useSyncExternalStore 用它判断是否变化。 */
-let keepAlivePinSnapshot: ReadonlySet<string> = new Set()
-const keepAlivePinListeners = new Set<() => void>()
-
-function publishKeepAlivePins() {
-  const next = new Set(keepAlivePins.keys())
-  const unchanged =
-    next.size === keepAlivePinSnapshot.size &&
-    [...next].every((id) => keepAlivePinSnapshot.has(id))
-  if (unchanged) return
-  keepAlivePinSnapshot = next
-  for (const listener of keepAlivePinListeners) listener()
-}
-
-export function pinKeepAliveTab(tabId: string): void {
-  keepAlivePins.set(tabId, (keepAlivePins.get(tabId) ?? 0) + 1)
-  publishKeepAlivePins()
-}
-
-export function unpinKeepAliveTab(tabId: string): void {
-  const remaining = (keepAlivePins.get(tabId) ?? 0) - 1
-  if (remaining > 0) keepAlivePins.set(tabId, remaining)
-  else keepAlivePins.delete(tabId)
-  publishKeepAlivePins()
-}
-
-export function subscribeKeepAlivePins(listener: () => void): () => void {
-  keepAlivePinListeners.add(listener)
-  return () => {
-    keepAlivePinListeners.delete(listener)
-  }
-}
-
-export function getKeepAlivePinSnapshot(): ReadonlySet<string> {
-  return keepAlivePinSnapshot
-}
-
 function focusTab(tabId: string) {
   const panes = useTabStore.getState().paneState
   const owner = panes ? paneForTab(panes, tabId) : undefined
@@ -1452,7 +1379,6 @@ function focusTab(tabId: string) {
   if (useTabStore.getState().activeTabId !== tabId) {
     useTabStore.setState({ activeTabId: tabId })
   }
-  rememberActiveTab(tabId)
   applyGroupInvariants()
 }
 
@@ -4241,14 +4167,4 @@ useAppWorkspaceStore.subscribe((next, previous) => {
       ? parentId
       : (fromTabs ?? next.folders[0]?.id ?? "global")
   folderTabs.activateScope(target)
-})
-
-// 所有把 activeTabId 设成新标签的路径（focusTab、新开固定标签、关闭后回退…）
-// 都汇到这里记历史，挂载淘汰才总能拿到最新切换顺序；否则新开标签会绕开
-// focusTab，刚离开的标签立刻被当成冷标签淘汰。
-useTabStore.subscribe((state, previous) => {
-  const nextActive = state.activeTabId
-  if (nextActive && nextActive !== previous.activeTabId) {
-    rememberActiveTab(nextActive)
-  }
 })

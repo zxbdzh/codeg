@@ -32,7 +32,6 @@ import {
 } from "@/lib/api"
 import { toErrorMessage } from "@/lib/app-error"
 import { notify } from "@/lib/notify"
-import { loadMessageInputDraftV2 } from "@/lib/message-input-draft"
 import { isConnectionReady } from "@/lib/queue-flush"
 import { getAgentLabel } from "@/lib/custom-agents"
 import {
@@ -141,12 +140,6 @@ interface CanvasConversationSurfaceProps {
     token?: string
   } | null
   onInitialSendConsumed?: (token?: string) => void
-  recoveryDraft?: PromptDraft | null
-  /** 首问先落盘再发送；false 阻止发送，回调仅在后端受理后执行。 */
-  protectRecoverySend?: (
-    draft: PromptDraft,
-    initialToken?: string
-  ) => false | (() => void) | undefined
   /**
    * True while the first send is minting the conversation row. The draft card
    * hides its discard button for that window — the row and the prompt are
@@ -169,10 +162,6 @@ interface CanvasConversationSurfaceProps {
   checksOpenInDrawer?: boolean
   /** Focus/priority hint for the connection lifecycle and the transcript. */
   isActive?: boolean
-  /** 已提交首问可在隐藏时完成连接；焦点仍由 isActive 控制。 */
-  connectInBackground?: boolean
-  /** 仅隐藏不适用于只读旁问的控件；安全策略始终由后端执行。 */
-  readonlyAsk?: boolean
   className?: string
 }
 
@@ -227,15 +216,11 @@ export function CanvasConversationSurface({
   createDraftConversation,
   initialSend,
   onInitialSendConsumed,
-  recoveryDraft,
-  protectRecoverySend,
   onCreatingChange,
   onSaveSelectionAsNote,
   folderPickerOverride,
   checksOpenInDrawer = false,
   isActive = true,
-  connectInBackground = false,
-  readonlyAsk = false,
   className,
 }: CanvasConversationSurfaceProps) {
   const t = useTranslations("Canvas")
@@ -341,12 +326,7 @@ export function CanvasConversationSurface({
   const draftStorageKey = `canvas-draft:${contextKey}`
   const [composerHandBacks, setComposerHandBacks] = useState<
     ComposerInjectContent[]
-  >(() =>
-    // 已编辑过的恢复内容由常规草稿还原，不能再追加一份原首问。
-    recoveryDraft && !initialSend && !loadMessageInputDraftV2(draftStorageKey)
-      ? [{ handBack: recoveryDraft.blocks }]
-      : []
-  )
+  >([])
   const handleComposerHandBackConsumed = useCallback(
     () => setComposerHandBacks((pending) => pending.slice(1)),
     []
@@ -463,10 +443,7 @@ export function CanvasConversationSurface({
     // Without a cwd there is nothing to connect to yet (a chat draft before its
     // scratch dir lands); auto-connect would fire with an undefined dir.
     isActive: isActive && workingDir != null && !awaitingHistoricalSessionId,
-    autoConnect:
-      (isActive || connectInBackground) &&
-      workingDir != null &&
-      !awaitingHistoricalSessionId,
+    autoConnect: isActive && workingDir != null && !awaitingHistoricalSessionId,
     // The historical-session wait is a WAIT, not idleness — surface it so the
     // card's composer shows selector placeholders instead of a bare row (the
     // cwd wait has nothing to report: a dormant draft card isn't opening).
@@ -691,11 +668,7 @@ export function CanvasConversationSurface({
   )
 
   const handleSend = useCallback(
-    (
-      draft: PromptDraft,
-      selectedModeIdArg?: string | null,
-      initialToken?: string
-    ) => {
+    (draft: PromptDraft, selectedModeIdArg?: string | null) => {
       // Bail BEFORE the optimistic turn exists. A second submit while the first
       // one is still minting the conversation row cannot be sent (there is no
       // row to send it against yet), and painting it into the transcript first
@@ -706,8 +679,6 @@ export function CanvasConversationSurface({
       // The composer already reads as not ready while the connection belongs
       // to another agent; this catches a submit that races the switch.
       if (connIsForOtherAgent) return
-      const onPromptAccepted = protectRecoverySend?.(draft, initialToken)
-      if (onPromptAccepted === false) return false
 
       const optimisticTurn = buildOptimisticUserTurn(
         draft,
@@ -760,19 +731,13 @@ export function CanvasConversationSurface({
 
       const persistedId = dbConversationIdRef.current
       if (persistedId) {
-        const onRejected = () => {
-          onSendFailed()
-          // 首问不能因拒收丢失；其他画布发送仍遵循原有错误处理。
-          if (onPromptAccepted) handBack()
-        }
         void lifecycleSend(draft, selectedModeIdArg, {
           folderId: boundFolderId ?? undefined,
           conversationId: persistedId,
           clientMessageId: optimisticTurn.id,
           onTurnInProgress,
-          onSendFailed: onRejected,
-          onNotSent: onRejected,
-          onPromptAccepted,
+          onSendFailed,
+          onNotSent: onSendFailed,
         })
         return
       }
@@ -892,7 +857,6 @@ export function CanvasConversationSurface({
       effectiveConversationId,
       lifecycleSend,
       onConversationCreated,
-      protectRecoverySend,
       refreshConversations,
       removeOptimisticTurn,
       setDbConversationId,
@@ -1060,8 +1024,7 @@ export function CanvasConversationSurface({
     // top would override the mode the message was written for.
     handleSend(
       draft,
-      modeId ?? (connectionConfigOptions.length === 0 ? selectedModeId : null),
-      token
+      modeId ?? (connectionConfigOptions.length === 0 ? selectedModeId : null)
     )
   }, [
     autoConnectError,
@@ -1121,8 +1084,8 @@ export function CanvasConversationSurface({
           onAnswerQuestion={handleAnswerQuestion}
           onAnswerAskQuestion={handleAnswerAskQuestion}
           onAnswerPlanApproval={handleAnswerPlanApproval}
-          modes={readonlyAsk ? [] : connectionModes}
-          configOptions={readonlyAsk ? [] : connectionConfigOptions}
+          modes={connectionModes}
+          configOptions={connectionConfigOptions}
           modeLoading={modeLoading}
           configOptionsLoading={configOptionsLoading}
           selectorsLoading={selectorsLoading}
@@ -1130,7 +1093,7 @@ export function CanvasConversationSurface({
           onModeChange={handleModeChange}
           onConfigOptionChange={handleConfigOptionChange}
           agentType={agentType}
-          availableCommands={readonlyAsk ? [] : (connectionCommands ?? [])}
+          availableCommands={connectionCommands ?? []}
           promptSuggestion={connIsForOtherAgent ? null : conn.promptSuggestion}
           draftStorageKey={draftStorageKey}
           promptStashScopeKey={

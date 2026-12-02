@@ -70,19 +70,9 @@ cli-bin = ["dep:clap"]
 # build` would compile — with them, WebKit and all — would replace it in the
 # bundle.
 mcp-bin = []
-# Built-in browser. `browser-child` compiles the embedded surface: a wry child
-# webview created directly through tauri-runtime-wry's re-exported `wry`
-# (`WebViewBuilder::build_as_child`), which is exactly how tauri-runtime-wry
-# builds its own child webviews. Going through wry instead of tauri's
-# `Window::add_child` keeps the workspace window a plain `WebviewWindow` in
-# tauri's eyes — with a tauri child attached, `is_webview_window()` turns
-# false, `get_webview_window("main")` returns None and every command taking a
-# `tauri::WebviewWindow` argument fails — and it needs no `unstable` feature.
-# Linux builds into a GTK Fixed overlay instead of build_as_child, supporting
-# both X11 and Wayland while preserving the workspace's WebviewWindow identity.
+# Native local HTML preview on macOS and Windows. Use wry directly so adding a
+# child keeps the workspace window a Tauri WebviewWindow.
 browser-child = ["dep:tauri-runtime-wry", "dep:webview2-com", "dep:windows"]
-# Dev-only puppet driven by a JSON control file (see src/browser/smoke.rs).
-browser-smoke = []
 
 [[bin]]
 name = "codeg"

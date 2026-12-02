@@ -28,7 +28,10 @@ const originalMatchMedia = window.matchMedia
 
 function setViewport(mobile: boolean) {
   window.matchMedia = ((query: string) => ({
-    matches: mobile && query === "(max-width: 767px)",
+    // 当前移动端查询还覆盖触屏横屏，桩要匹配完整的媒体查询。
+    matches:
+      mobile &&
+      query === "(max-width: 767px), (max-width: 1023px) and (pointer: coarse)",
     media: query,
     onchange: null,
     addEventListener: () => {},

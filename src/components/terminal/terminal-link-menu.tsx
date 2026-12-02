@@ -1,7 +1,7 @@
 "use client"
 
 import { useTranslations } from "next-intl"
-import { Copy, ExternalLink, PanelRight } from "lucide-react"
+import { Copy, ExternalLink } from "lucide-react"
 
 import {
   DropdownMenu,
@@ -9,10 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type {
-  BrowserPrefsSnapshot,
-  LinkTarget,
-} from "@/lib/browser/browser-prefs"
+import type { BrowserPrefsSnapshot } from "@/lib/browser/browser-prefs"
 import { classifyLinkTarget } from "@/lib/link-classify"
 import { copyTextToClipboard } from "@/lib/utils"
 
@@ -44,7 +41,7 @@ export function terminalLinkClickOpensMenu(
 }
 
 /**
- * The menu itself: built-in browser, system browser, copy. Anchored to a
+ * The menu itself: system browser or copy. Anchored to a
  * zero-size element at the click point, so the menu opens where the click
  * was, like a context menu. The choice is made inside the item's own click,
  * which is the user gesture a system-browser open needs in web mode.
@@ -55,9 +52,7 @@ export function TerminalLinkMenu({
   onClose,
 }: {
   click: TerminalLinkClick | null
-  /** An explicit destination for the link; bypasses the per-source
-   *  preference (never the site rules). */
-  onChoose: (url: string, target: LinkTarget) => void
+  onChoose: (url: string) => void
   /** The menu went away, by a choice, Escape or a click elsewhere. */
   onClose: () => void
 }) {
@@ -84,11 +79,7 @@ export function TerminalLinkMenu({
         // invisible anchor.
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <DropdownMenuItem onSelect={() => onChoose(click.url, "builtin")}>
-          <PanelRight className="h-3.5 w-3.5" />
-          {t("openBuiltin")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onChoose(click.url, "system")}>
+        <DropdownMenuItem onSelect={() => onChoose(click.url)}>
           <ExternalLink className="h-3.5 w-3.5" />
           {t("openSystem")}
         </DropdownMenuItem>

@@ -4,15 +4,7 @@ import {
   shouldSeedConversation,
   useFolderTabsStore,
 } from "@/stores/folder-tabs-store"
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertCircle,
   Check,
@@ -37,32 +29,13 @@ import {
   useAcpEvent,
 } from "@/contexts/acp-connections-context"
 import { ActivityLiveProvider } from "@/components/message/activity/activity-live-context"
-import {
-  SelectionAskComposer,
-  type SelectionAskLiveSelectors,
-} from "@/components/message/selection-ask-composer"
-import { formatConversationTitle } from "@/lib/conversation-title"
-import { useSideQuestionPanelStore } from "@/stores/side-question-panel-store"
-import { createReadonlyAskConversation } from "@/lib/api"
-import { getActiveRemoteConnectionId } from "@/lib/transport"
-import {
-  clearSideQuestionDraft,
-  loadSideQuestionDraft,
-  saveSideQuestionDraft,
-} from "@/lib/side-question-draft"
 import { useAcpAgents } from "@/hooks/use-acp-agents"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { FolderTabsEmptyState } from "@/components/conversations/folder-tabs-empty-state"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import {
-  getKeepAlivePinSnapshot,
-  getRecentTabIdOrder,
   groupOfTab,
-  pinKeepAliveTab,
-  subscribeKeepAlivePins,
-  subscribeRecentTabIdOrder,
-  unpinKeepAliveTab,
   useVisibleConversationTabs,
   useVisibleConversationLayout,
   shellGroupOfTab,
@@ -71,7 +44,6 @@ import {
   trackConversationView,
 } from "@/stores/tab-store"
 import { computeRects, leafIds } from "@/lib/tab-group-layout"
-import { selectMountedTabIds } from "@/lib/tab-keep-alive"
 import { useTaskContext } from "@/contexts/task-context"
 import { cn, copyTextToClipboard, randomUUID } from "@/lib/utils"
 import { buildQuotedMarkdown } from "@/lib/message-quote"
@@ -315,7 +287,6 @@ const ConversationTabView = memo(function ConversationTabView({
   const tDiag = useTranslations("DiagnosticsSettings")
   const sharedT = useTranslations("Folder.chat.shared")
   const tMessageList = useTranslations("Folder.chat.messageList")
-  const tSideQuestion = useTranslations("Folder.sideQuestion")
   const tAsyncTasks = useTranslations("Folder.chat.asyncTasks")
   const refreshConversations = useAppWorkspaceStore(
     (s) => s.refreshConversations
@@ -787,21 +758,6 @@ const ConversationTabView = memo(function ConversationTabView({
   useEffect(() => {
     isViewerRef.current = conn.isViewer
   }, [conn.isViewer])
-  // 回合进行中 / 队列非空 / 正在编辑排队消息：这些状态只活在当前视图里。
-  // 被挂载淘汰掉就再也回不来——回复中排队的下一条不会自动发出，回合也收不了尾。
-  // 首问创建期间 syncState 先进入 awaiting_persist，同样被这条覆盖。
-  const keepAliveBusy =
-    connStatus === "prompting" ||
-    runtimeSyncState === "awaiting_persist" ||
-    msgQueue.length > 0 ||
-    mqEditingItemId != null
-  // 依赖用布尔值：队列每加一条都重跑 cleanup 会短暂解除 pin，让标签在两次
-  // publish 之间被淘汰。
-  useEffect(() => {
-    if (!keepAliveBusy) return
-    pinKeepAliveTab(tabId)
-    return () => unpinKeepAliveTab(tabId)
-  }, [tabId, keepAliveBusy])
   // The tab's connection is keyed by a stable tabId, but agent switching is
   // async — and for a not-installed target, connect()'s preflight throws BEFORE
   // it tears down the old connection. So `conn` can still describe the PREVIOUS
@@ -2200,91 +2156,6 @@ const ConversationTabView = memo(function ConversationTabView({
     setComposerInject({ text: quoted, mode: "append" })
   }, [])
 
-  // 先由后端创建已完成上下文的只读副本，再把选文首问交给常驻旁问宿主。
-  // 主会话继续运行；不向旁问注入会随主线变化的实时会话引用。
-  // Depends on primitives, not the folder OBJECT: branch polling rewrites that
-  // row regularly, and the render prop has to stay referentially stable (it is
-  // a MessageListView prop).
-  const askFolderId = folder?.id ?? null
-  const askMainTitle = ownTab?.title ?? null
-  const askLive = useMemo<SelectionAskLiveSelectors>(
-    () => ({
-      availableCommands: connectionCommands,
-      promptCapabilities: conn.promptCapabilities,
-    }),
-    [conn.promptCapabilities, connectionCommands]
-  )
-  const { openTab: openAuxTab } = useAuxPanelContext()
-  const canAskSelection =
-    askFolderId != null &&
-    workingDirForConnection != null &&
-    dbConversationId != null
-  const renderAskComposer = useCallback(
-    (selected: string, close: () => void) => {
-      if (askFolderId == null || dbConversationId == null) return null
-      return (
-        <SelectionAskComposer
-          selection={selected}
-          mention={{
-            conversationId: dbConversationId,
-            label:
-              formatConversationTitle(askMainTitle).trim() ||
-              `#${dbConversationId}`,
-          }}
-          defaultAgentType={selectedAgent}
-          live={askLive}
-          defaultPath={workingDirForConnection}
-          onClose={close}
-          onSubmit={async (draft, requestId, token, backend) => {
-            const result = await createReadonlyAskConversation(
-              dbConversationId,
-              requestId,
-              draft.displayText.slice(0, 120)
-            )
-            // 旧后端或已被新提交替换的结果不能覆盖当前旁问。
-            if (
-              backend !== getActiveRemoteConnectionId() ||
-              loadSideQuestionDraft(backend, "source", dbConversationId)
-                ?.token !== token
-            )
-              return false
-            if (
-              !saveSideQuestionDraft(
-                backend,
-                "question",
-                result.conversationId,
-                { token, draft }
-              )
-            ) {
-              toast.error(tSideQuestion("draftSaveFailed"))
-              return false
-            }
-            useSideQuestionPanelStore.getState().open({
-              ...result,
-              readonly: true,
-              workingDir: workingDirForConnection ?? null,
-              initialSend: { draft, modeId: null, token },
-            })
-            clearSideQuestionDraft(backend, "source", dbConversationId, token)
-            openAuxTab("side_question")
-            close()
-            return true
-          }}
-        />
-      )
-    },
-    [
-      askFolderId,
-      askLive,
-      askMainTitle,
-      dbConversationId,
-      openAuxTab,
-      selectedAgent,
-      tSideQuestion,
-      workingDirForConnection,
-    ]
-  )
-
   const canShowDetailErrorActions =
     hasPersistedConversation && dbConversationId != null && !!folder
   const handleReloadDetail = useCallback(() => {
@@ -2591,7 +2462,6 @@ const ConversationTabView = memo(function ConversationTabView({
         <MessageListView
           conversationId={effectiveConversationId}
           imageRoot={workingDirForConnection ?? null}
-          keepAlivePinKey={tabId}
           agentType={selectedAgent}
           availableCommands={connectionCommands}
           connStatus={connStatus}
@@ -2613,10 +2483,6 @@ const ConversationTabView = memo(function ConversationTabView({
           onQuoteSelection={
             composerAvailable ? handleQuoteSelection : undefined
           }
-          // Asking opens its own conversation, so it needs a folder to open it in
-          // rather than a usable composer here — a transcript whose composer is
-          // blocked (session/load failure) can still spawn the question elsewhere.
-          renderAskComposer={canAskSelection ? renderAskComposer : undefined}
           // The ask drawer is mounted beside this transcript (below): a
           // check's conversation opens in it.
           checksOpenInDrawer
@@ -3096,69 +2962,6 @@ export function ConversationDetailPanel() {
   // per-frame x/y writes during a drag never re-render the panel.
   const dragOverGroupId = useTabStore((s) => s.tabDrag?.overGroupId ?? null)
 
-  // 后台标签超过这个数量就卸载其内容（但保留 wrapper）。实测：挂 5 个标签时
-  // 切换首帧 71ms，只挂 2 个时 16ms——后台标签只是 `visibility: hidden`，仍参与
-  // 整页的样式重算与合成层重建，成本随挂载节点数增长。会话本身由后端保活，
-  // 草稿持久化在 localStorage，切回时重新拉取即可恢复内容（滚动位置会重置）。
-  const KEEP_ALIVE_TAB_LIMIT = 4
-  const recentTabOrder = useSyncExternalStore(
-    subscribeRecentTabIdOrder,
-    getRecentTabIdOrder,
-    getRecentTabIdOrder
-  )
-  // 有进行中活动的标签（回复中、队列非空、上传中、编辑中）由各自视图 pin 住，
-  // 卸载会丢组件内状态，所以淘汰必须绕开。
-  const pinnedTabIds = useSyncExternalStore(
-    subscribeKeepAlivePins,
-    getKeepAlivePinSnapshot,
-    getKeepAlivePinSnapshot
-  )
-  // 只保留屏上标签 + 最近激活的几个：屏上标签（当前/平铺组全部成员/普通组
-  // 选中项）永不上限，否则拆屏时会卸载正在显示的内容。
-  const mountedTabIds = useMemo(
-    () =>
-      selectMountedTabIds({
-        tabIds: tabs.map((tab) => tab.id),
-        visibleTabIds,
-        activeTabId,
-        groupOfTab: (id) => groupOfTab(groupOf, groupLayout, id),
-        groupSelection,
-        // 与 renderGroupShell 的 canTileG 保持一致：移动端、灵动岛聚焦、
-        // 单标签组都不真正平铺，此时只有选中项在屏上。
-        canTileGroup: (groupId) => {
-          if (isMobile) return false
-          if (focusedTabPane === "conversation" && focusedTabId != null) {
-            return false
-          }
-          if (!tileByGroup[groupId]) return false
-          let visibleMembers = 0
-          for (const id of visibleTabIds) {
-            if (groupOfTab(groupOf, groupLayout, id) === groupId) {
-              visibleMembers += 1
-            }
-          }
-          return visibleMembers > 1
-        },
-        recentTabOrder,
-        pinnedTabIds,
-        limit: KEEP_ALIVE_TAB_LIMIT,
-      }),
-    [
-      tabs,
-      visibleTabIds,
-      activeTabId,
-      groupOf,
-      groupLayout,
-      groupSelection,
-      tileByGroup,
-      recentTabOrder,
-      pinnedTabIds,
-      isMobile,
-      focusedTabId,
-      focusedTabPane,
-    ]
-  )
-
   const {
     openNewConversationTab,
     closeTab,
@@ -3588,8 +3391,6 @@ export function ConversationDetailPanel() {
       inScope &&
       (isMobile ? active : canTileG || tab.id === groupSelection[rawGroupId])
     const folderPath = allFolders.find((f) => f.id === tab.folderId)?.path
-    // 超出 keep-alive 上限的后台标签不挂载内容，见 KEEP_ALIVE_TAB_LIMIT。
-    const mounted = mountedTabIds.has(tab.id)
     const view = (
       <ConversationTabView
         tabId={tab.id}
@@ -3617,8 +3418,6 @@ export function ConversationDetailPanel() {
         // scrollbar (a tile clips its content), so TileScrollContainer skips
         // the layout read its observer would otherwise force per mutation.
         data-tile-scroll-item=""
-        // 供调试/验收观察 keep-alive 是否真的在卸载（不改渲染行为）
-        data-tab-mounted={mounted ? "true" : "false"}
         style={canTileG ? { order: indexInGroup } : undefined}
         className={cn(
           !inScope
@@ -3647,11 +3446,9 @@ export function ConversationDetailPanel() {
             body — so without this it went on painting over whichever tab the
             user switched to. The flag is additive, so a visible tab inside a
             covered workspace stays hidden. */}
-        {mounted ? (
-          <OverlayHostHiddenProvider hidden={!visible}>
-            {view}
-          </OverlayHostHiddenProvider>
-        ) : null}
+        <OverlayHostHiddenProvider hidden={!visible}>
+          {view}
+        </OverlayHostHiddenProvider>
       </div>
     )
   }

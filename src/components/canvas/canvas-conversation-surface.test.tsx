@@ -124,15 +124,6 @@ vi.mock("@/lib/selector-prefs-storage", () => prefs)
 
 import { CanvasConversationSurface } from "@/components/canvas/canvas-conversation-surface"
 import { notify } from "@/lib/notify"
-import {
-  loadSideQuestionDraft,
-  saveSideQuestionDraft,
-  clearSideQuestionDraft,
-} from "@/lib/side-question-draft"
-import {
-  saveMessageInputDraft,
-  clearMessageInputDraft,
-} from "@/lib/message-input-draft"
 import type { ComponentProps } from "react"
 import {
   getTimelineTurns,
@@ -497,61 +488,6 @@ describe("a send the running turn turns away", () => {
     lifecycle.autoConnectError = null
     rerender(card())
     unmount()
-    renderPinnedCard({ recoveryDraft: draft })
-    expect(shell.props?.injectContent).toEqual({ handBack: draft.blocks })
-    expect(lifecycle.handleSend).not.toHaveBeenCalled()
-  })
-
-  it("recovers a rejected first question after refresh without automatically sending it", async () => {
-    const draft = {
-      blocks: [{ type: "image", data: "aW1hZ2U=", mime_type: "image/png" }],
-      displayText: "image question",
-    } satisfies PromptDraft
-    const token = "first-question"
-    saveSideQuestionDraft(null, "question", 5, { token, draft })
-    const protectRecoverySend = () => () =>
-      clearSideQuestionDraft(null, "question", 5, token)
-    let pending!: SendOpts
-    lifecycle.handleSend.mockImplementation(
-      (_draft: PromptDraft, _mode: unknown, opts: SendOpts) => {
-        pending = opts
-        return Promise.resolve()
-      }
-    )
-    const first = renderPinnedCard({
-      recoveryDraft: draft,
-      protectRecoverySend,
-      initialSend: { draft, modeId: null },
-    })
-    expect(lifecycle.handleSend).toHaveBeenCalledTimes(1)
-    expect(shell.props?.injectContent).toBeNull()
-    act(() => pending.onSendFailed?.(new Error("offline")))
-    expect(shell.props?.injectContent).toEqual({ handBack: draft.blocks })
-    expect(loadSideQuestionDraft(null, "question", 5)?.draft).toEqual(draft)
-    first.unmount()
-    const refreshed = renderPinnedCard({
-      recoveryDraft: loadSideQuestionDraft(null, "question", 5)?.draft,
-      protectRecoverySend,
-    })
-    expect(shell.props?.injectContent).toEqual({ handBack: draft.blocks })
-    expect(lifecycle.handleSend).toHaveBeenCalledTimes(1)
-    await send(draft)
-    expect(lifecycle.handleSend).toHaveBeenCalledTimes(2)
-    act(() => pending.onPromptAccepted?.())
-    expect(loadSideQuestionDraft(null, "question", 5)).toBeNull()
-    refreshed.unmount()
-  })
-
-  it("prefers an edited saved draft to the original first question", () => {
-    const key = "canvas-draft:canvas-node-1"
-    saveMessageInputDraft(key, "edited first question")
-    try {
-      renderPinnedCard({ recoveryDraft: draft })
-      expect(shell.props?.injectContent).toBeNull()
-      expect(lifecycle.handleSend).not.toHaveBeenCalled()
-    } finally {
-      clearMessageInputDraft(key)
-    }
   })
 
   it("leaves any other failed send to the error already raised for it", async () => {

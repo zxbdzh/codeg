@@ -17,7 +17,6 @@
   "exclude": [
     "node_modules",
     "src-tauri",
-    "browser-agent",
     ".next/dev/types/validator.ts",
     "**/*.test.ts",
     "**/*.test.tsx"

@@ -103,7 +103,6 @@ import {
   setLiveComposerContent,
 } from "@/lib/message-input-draft"
 import { readFileBase64, UPLOAD_MAX_BYTES } from "@/lib/api"
-import { pinKeepAliveTab, unpinKeepAliveTab } from "@/stores/tab-store"
 import { rankByTextMatch } from "@/lib/fuzzy-text-match"
 import {
   RichComposer,
@@ -513,13 +512,6 @@ export function MessageInput({
     hydrateFromBlocks,
     imagePromptBlocks,
   } = attach
-  // 图片还在上传时就卸载，草稿会落成 uploading:true、uri:null，重挂载没有
-  // 恢复路径，那张图永久挡住发送。上传期间钉住所在标签的挂载。
-  useEffect(() => {
-    if (!hasUploadingImage || !attachmentTabId) return
-    pinKeepAliveTab(attachmentTabId)
-    return () => unpinKeepAliveTab(attachmentTabId)
-  }, [hasUploadingImage, attachmentTabId])
   const menuShortcuts = useComposerShortcuts({
     editorRef,
     agentType: agentType ?? null,

@@ -46,8 +46,6 @@ import type {
 import { cn } from "@/lib/utils"
 import { SESSION_DETAILS_GUTTER } from "./session-details-layout"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
-import { useSideQuestionPanelStore } from "@/stores/side-question-panel-store"
-import { useAuxPanelContext } from "@/contexts/aux-panel-context"
 import { useAskConversationDrawerStore } from "@/stores/ask-conversation-drawer-store"
 import {
   demandTranscriptNav,
@@ -354,8 +352,6 @@ function LinkedConversationsSection({
   const asks = useLinkedConversations(parentConversationId, kind)
   const [open, setOpen] = useSessionDetailsSectionOpen(section.pref)
   const openExisting = useAskConversationDrawerStore((s) => s.openExisting)
-  const { openTab } = useAuxPanelContext()
-  const openSideQuestion = useSideQuestionPanelStore((s) => s.open)
   const openId = useAskConversationDrawerStore(
     (s) => s.target?.conversationId ?? null
   )
@@ -380,24 +376,9 @@ function LinkedConversationsSection({
     return null
   }
   const handleOpen = (ask: DbConversationSummary) => {
-    if (kind === "ask") {
-      openSideQuestion({
-        parentConversationId,
-        conversationId: ask.id,
-        folderId: ask.folder_id,
-        agentType: ask.agent_type,
-        readonly: ask.readonly_ask === true,
-        workingDir:
-          useAppWorkspaceStore
-            .getState()
-            .allFolders.find((folder) => folder.id === ask.folder_id)?.path ??
-          null,
-      })
-      openTab("side_question")
-      return
-    }
     const opened = openExisting({
       kind,
+      readonly: ask.readonly_ask === true,
       parentConversationId,
       conversationId: ask.id,
       agentType: ask.agent_type,
