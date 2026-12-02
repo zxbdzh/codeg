@@ -1,0 +1,155 @@
+name: Local Windows Build (tag reuse)
+
+# 一次性补跑：v0.50.2-local.1 的 tag push 未生成运行，这里只在本分支推送时
+# 构建同一个已审查标签；不上传 Release，产物仅留在 Actions。
+on:
+  push:
+    branches:
+      - "ci/release-v0.50.2-local.1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-release-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: v0.50.2-local.1
+  RELEASE_SHA: 2e7cb167fbd7e080e1ff403443c098625f8142c5
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v0.50.2-local.1
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Verify tag still points at the reviewed commit
+        # 标签内容一旦被替换就会构建到别的代码，因此先钉死 SHA 再谈版本。
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$RELEASE_SHA"
+
+      - name: Fetch local/core release baseline
+        run: git fetch --no-tags origin local/core:refs/remotes/origin/local/core
+
+      - name: Validate versions and baseline ancestry
+        run: node scripts/check-local-release.mjs --tag "$RELEASE_TAG" --assert-ancestor "$RELEASE_SHA"
+
+  build:
+    needs: validate
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v0.50.2-local.1
+
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          shared-key: local-windows-x64
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint .
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Prepare Windows sidecars
+        run: pnpm tauri:prepare-sidecars --target x86_64-pc-windows-msvc
+
+      - name: Verify all bundled sidecars exist
+        shell: pwsh
+        run: |
+          $sidecars = @('codeg-mcp', 'codeg-computer-helper', 'codeg-cli')
+          foreach ($name in $sidecars) {
+            $path = "src-tauri/binaries/$name-x86_64-pc-windows-msvc.exe"
+            if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) {
+              throw "Required Tauri sidecar is missing or empty: $path"
+            }
+          }
+
+      - name: Build Windows x64 NSIS installer
+        env:
+          # sidecars 已显式构建并检查；跳过 beforeBuildCommand 中重复的 Cargo 编译。
+          CODEG_SKIP_SIDECAR: "1"
+        run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Verify installer and sidecars, then checksum
+        shell: pwsh
+        run: |
+          $bundle = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
+          $setups = @(Get-ChildItem $bundle -Filter '*-setup.exe' -File)
+          if ($setups.Count -ne 1 -or $setups[0].Length -eq 0) {
+            throw "Expected one non-empty NSIS setup executable in $bundle"
+          }
+
+          # Tauri 外部二进制缺失时会使打包失败；同时核对 Cargo 输出与 staging 文件，避免漏包。
+          $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
+          foreach ($name in @('codeg-mcp', 'codeg-computer-helper', 'codeg-cli')) {
+            foreach ($path in @(
+              "$release/$name.exe",
+              "src-tauri/binaries/$name-x86_64-pc-windows-msvc.exe"
+            )) {
+              if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) {
+                throw "Required bundled sidecar is missing or empty: $path"
+              }
+            }
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item $setups[0].FullName 'dist/codeg-windows-x64-setup.exe'
+          $hash = (Get-FileHash 'dist/codeg-windows-x64-setup.exe' -Algorithm SHA256).Hash.ToLower()
+          # 显式写 LF：sha256sum -c 在 Linux 上不接受 CRLF 行尾。
+          [IO.File]::WriteAllText(
+            (Join-Path (Get-Location) 'dist/codeg-windows-x64-setup.exe.sha256'),
+            "$hash  codeg-windows-x64-setup.exe`n"
+          )
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codeg-windows-x64-setup
+          path: dist/
+          retention-days: 7
+
+  verify-artifact:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: codeg-windows-x64-setup
+          path: dist
+
+      - name: Verify downloaded artifact against its checksum
+        # 只校验上传后再下载的文件，确保用户拿到的东西与构建产物一致。
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -l
+          test -s codeg-windows-x64-setup.exe
+          sha256sum -c codeg-windows-x64-setup.exe.sha256
+          stat -c '%n %s bytes' codeg-windows-x64-setup.exe
