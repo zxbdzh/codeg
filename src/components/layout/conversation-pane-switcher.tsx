@@ -65,6 +65,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { WAITING_FOREGROUND } from "./conversation-waiting-style"
+
+// 顶部胶囊独有的边框沿用官方等待圆点的色阶，降低透明度避免抢过文字。
+const WAITING_BORDER = "border-violet-500/50 dark:border-violet-400/50"
 
 export function ConversationPaneSwitcher({
   mobile = false,
@@ -491,7 +495,7 @@ export function ConversationPaneSwitcher({
             }}
             className={cn(
               "pointer-events-auto relative max-w-full select-none overflow-hidden border border-border/70 bg-background/95 shadow-sm transition-shadow",
-              activity?.kind === "waiting" && "border-orange-500/50",
+              activity?.kind === "waiting" && WAITING_BORDER,
               activity?.kind === "error" && "border-destructive/35",
               !mobile && "cursor-grab active:cursor-grabbing",
               dragging && "shadow-md"
@@ -610,7 +614,10 @@ export function ConversationPaneSwitcher({
                                   repeat: Infinity,
                                 }
                           }
-                          className="flex items-center text-orange-700 dark:text-orange-400"
+                          className={cn(
+                            "flex items-center",
+                            WAITING_FOREGROUND
+                          )}
                         >
                           <CircleHelp className="size-3" />
                         </motion.span>
@@ -640,7 +647,7 @@ export function ConversationPaneSwitcher({
                         activity?.kind === "error"
                           ? "text-destructive"
                           : activity?.kind === "waiting"
-                            ? "text-orange-700 dark:text-orange-400"
+                            ? WAITING_FOREGROUND
                             : "text-muted-foreground"
                       )}
                     >
@@ -850,7 +857,7 @@ export function ConversationPaneSwitcher({
                       "flex max-w-full items-center justify-center gap-1.5 rounded-full border bg-background/95 px-3 text-xs shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       mobile ? "min-h-11 touch-manipulation" : "min-h-7",
                       notice.kind === "waiting"
-                        ? "border-orange-500/50 text-orange-700 dark:text-orange-400"
+                        ? cn(WAITING_BORDER, WAITING_FOREGROUND)
                         : "border-destructive/35 text-destructive"
                     )}
                   >
@@ -969,7 +976,10 @@ function PaneActivityDot({ paneId }: { paneId: string }) {
     return (
       <span
         data-pane-activity="waiting"
-        className="inline-flex shrink-0 items-center gap-1 text-[10px] text-orange-700 dark:text-orange-400"
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 text-[10px]",
+          WAITING_FOREGROUND
+        )}
         title={label}
         aria-hidden="true"
       >
