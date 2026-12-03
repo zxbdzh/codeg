@@ -8,9 +8,10 @@ import { openExternalTab, windowOpenReachesABrowser } from "@/lib/link-open"
 import { useOpenUrlTarget } from "@/hooks/use-open-url-target"
 import type { LinkSafetyConfig, LinkSafetyModalProps } from "streamdown"
 import { toast } from "sonner"
+import { useTranscriptRoot } from "@/components/ai-elements/markdown-local-image"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useOpenFileTarget } from "@/hooks/use-open-file-target"
-import { isHomeRelativePath } from "@/lib/file-open-target"
+import { isHomeRelativePath, joinRootRel } from "@/lib/file-open-target"
 import { isAbsoluteFilePath } from "@/lib/file-path-display"
 import { cn } from "@/lib/utils"
 import { resolveLinkAction } from "@/lib/resolve-link-action"
@@ -110,6 +111,27 @@ function isSelfLocatingPath(path: string): boolean {
 }
 
 /**
+ * Where a relative path a transcript names is anchored: the transcript's own
+ * working directory (`useTranscriptRoot`, the root its local images resolve
+ * against too) when it has one — a task's worktree, an assistant's working
+ * directory — else the active folder, as before. `null` when there is
+ * neither and the path cannot be opened.
+ */
+function useRelativeFileAnchor(): (path: string) => string | null {
+  const root = useTranscriptRoot()
+  const { activeFolder } = useActiveFolder()
+  const hasFolder = Boolean(activeFolder?.path)
+  return useCallback(
+    (path: string) => {
+      if (isSelfLocatingPath(path)) return path
+      if (root) return joinRootRel(root, path)
+      return hasFolder ? path : null
+    },
+    [hasFolder, root]
+  )
+}
+
+/**
  * Streamdown's link-safety contract renders this component whenever
  * `onLinkCheck` declines a click. We render nothing — instead we hijack
  * the `isOpen` transition to run our open-target action immediately, then
@@ -165,8 +187,7 @@ function DirectLinkOpen({
  */
 export function useOpenLinkOrFile() {
   const t = useTranslations("Folder.chat.linkSafety")
-  const { activeFolder: folder } = useActiveFolder()
-  const folderPath = folder?.path
+  const anchor = useRelativeFileAnchor()
   const openFileTarget = useOpenFileTarget()
   const openUrlTarget = useOpenUrlTarget()
 
@@ -175,9 +196,10 @@ export function useOpenLinkOrFile() {
       const localTarget = parseLocalFileTarget(url)
       if (localTarget) {
         // Absolute and ~ paths open with no folder context (works in chat
-        // mode too); only folder-relative paths still need an active
-        // folder to resolve against.
-        if (!isSelfLocatingPath(localTarget.path) && !folderPath) {
+        // mode too); only relative paths still need somewhere to resolve
+        // against.
+        const path = anchor(localTarget.path.replace(/^\.\/+/, ""))
+        if (path == null) {
           toast.error(t("errorCannotOpen"), {
             description: t("errorNoWorkspace"),
           })
@@ -185,9 +207,7 @@ export function useOpenLinkOrFile() {
         }
 
         try {
-          await openFileTarget(localTarget.path.replace(/^\.\/+/, ""), {
-            line: localTarget.line,
-          })
+          await openFileTarget(path, { line: localTarget.line })
         } catch (error) {
           toast.error(t("errorFailedOpen"), {
             description: toErrorMessage(error),
@@ -214,7 +234,7 @@ export function useOpenLinkOrFile() {
         })
       }
     },
-    [folderPath, openFileTarget, openUrlTarget, t]
+    [anchor, openFileTarget, openUrlTarget, t]
   )
 }
 
@@ -274,8 +294,7 @@ export function FilePathLink({
   children: ReactNode
 }) {
   const t = useTranslations("Folder.chat.linkSafety")
-  const { activeFolder: folder } = useActiveFolder()
-  const folderPath = folder?.path ?? null
+  const anchor = useRelativeFileAnchor()
   const openFileTarget = useOpenFileTarget()
   // `opening` drives the visual busy state. `openingRef` is the synchronous
   // gate that survives rapid double-fires within a single event tick —
@@ -287,11 +306,12 @@ export function FilePathLink({
 
   const handleOpen = useCallback(() => {
     if (openingRef.current) return
-    const target = resolveToolFilePath(filePath)
-    if (!target) return
-    // Only folder-relative paths need an active folder; absolute and ~
+    const resolved = resolveToolFilePath(filePath)
+    if (!resolved) return
+    // Only relative paths need somewhere to resolve against; absolute and ~
     // paths are self-locating.
-    if (!isSelfLocatingPath(target) && !folderPath) {
+    const target = anchor(resolved)
+    if (target == null) {
       toast.error(t("errorCannotOpen"), {
         description: t("errorNoWorkspace"),
       })
@@ -310,7 +330,7 @@ export function FilePathLink({
         openingRef.current = false
         setOpening(false)
       })
-  }, [filePath, folderPath, line, openFileTarget, t])
+  }, [anchor, filePath, line, openFileTarget, t])
 
   return (
     <span className={cn("block min-w-0", className)}>

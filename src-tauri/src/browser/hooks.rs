@@ -39,8 +39,6 @@ pub fn navigation_sink(app: &AppHandle, tab_id: &str) -> super::shim::Navigation
     })
 }
 
-/// Where a platform's "the page asked for this window to be closed" callback
-
 #[cfg(all(
     feature = "browser-child",
     any(target_os = "macos", target_os = "windows")
