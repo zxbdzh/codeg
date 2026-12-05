@@ -12382,6 +12382,8 @@ pub struct ConnectSelection {
     pub row_id: Option<i32>,
     /// The row's pending composer mode, restored onto the connection.
     pub composer_mode_id: Option<String>,
+    /// The row's Codeg-owned session mode (see `ConversationSelection`).
+    pub codeg_mode_id: Option<String>,
 }
 
 /// Resolve the selection a connect replays (codeg#1179).
@@ -12417,6 +12419,7 @@ pub async fn resolve_connect_selection(
         config_values: client_config_values,
         row_id: None,
         composer_mode_id: None,
+        codeg_mode_id: None,
     };
     let _guard = manager.selection.lock().await;
     match resolve_connect_selection_tx(db, agent_type, conversation_id, session_id, &client).await
@@ -12475,6 +12478,7 @@ async fn resolve_connect_selection_tx(
             config_values: stored.config_values,
             row_id: Some(row.id),
             composer_mode_id: stored.composer_mode_id,
+            codeg_mode_id: stored.codeg_mode_id,
         });
     }
     // Legacy row: no selection recorded yet.
@@ -12494,6 +12498,7 @@ async fn resolve_connect_selection_tx(
                 config_values: values,
                 row_id: Some(row.id),
                 composer_mode_id: None,
+                codeg_mode_id: None,
             }
         } else {
             ConnectSelection {
@@ -12622,7 +12627,12 @@ pub(crate) async fn spawn_and_bind_conversation_selection(
     let bound = match selection.row_id {
         Some(row_id) => {
             manager
-                .bind_selection_conversation(&connection_id, row_id, selection.composer_mode_id)
+                .bind_selection_conversation(
+                    &connection_id,
+                    row_id,
+                    selection.composer_mode_id,
+                    selection.codeg_mode_id.clone(),
+                )
                 .await
         }
         None => Ok(()),
@@ -12663,6 +12673,7 @@ mod connect_selection_tests {
                 mode_id: None,
                 composer_mode_id: Some("plan".into()),
                 config_values: values.clone(),
+                codeg_mode_id: None,
             },
         )
         .await
@@ -12899,6 +12910,19 @@ pub async fn acp_set_mode(
     manager: State<'_, ConnectionManager>,
 ) -> Result<(), AcpError> {
     manager.set_mode(&connection_id, mode_id).await
+}
+
+/// 设置 Codeg 自有会话模式（`None` 标准档，其余见 `acp::codeg_mode`）。
+#[cfg(feature = "tauri-runtime")]
+#[cfg_attr(feature = "tauri-runtime", tauri::command)]
+pub async fn acp_set_codeg_mode(
+    connection_id: String,
+    codeg_mode_id: Option<String>,
+    manager: State<'_, ConnectionManager>,
+) -> Result<(), AcpError> {
+    manager
+        .set_codeg_mode(&connection_id, codeg_mode_id)
+        .await
 }
 
 #[cfg(feature = "tauri-runtime")]

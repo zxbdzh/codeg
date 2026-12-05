@@ -90,6 +90,9 @@ interface ConversationShellProps {
   selectedModeId?: string | null
   onModeChange?: (modeId: string) => void
   onConfigOptionChange?: (configId: string, valueId: string) => void
+  /** Codeg 自有会话模式，透传给 ChatInput。 */
+  codegModeId?: string | null
+  onCodegModeChange?: (codegModeId: string | null) => void
   agentType?: AgentType | null
   availableCommands?: AvailableCommandInfo[] | null
   /** The prompt the agent predicts the user will send next; the empty
@@ -197,6 +200,8 @@ export function ConversationShell({
   selectedModeId,
   onModeChange,
   onConfigOptionChange,
+  codegModeId,
+  onCodegModeChange,
   agentType,
   availableCommands,
   promptSuggestion,
@@ -338,6 +343,8 @@ export function ConversationShell({
               selectedModeId={selectedModeId}
               onModeChange={onModeChange}
               onConfigOptionChange={onConfigOptionChange}
+              codegModeId={codegModeId}
+              onCodegModeChange={onCodegModeChange}
               agentType={agentType}
               availableCommands={availableCommands}
               promptSuggestion={promptSuggestion}

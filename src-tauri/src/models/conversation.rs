@@ -24,6 +24,12 @@ pub struct ConversationSelection {
     pub composer_mode_id: Option<String>,
     #[serde(default)]
     pub config_values: std::collections::BTreeMap<String, String>,
+    /// Codeg 自有会话模式（与 agent 的 `mode_id` 无关），取值见
+    /// `acp::codeg_mode::CODEG_MODES`：`None` 为标准档，`Some("unrestricted")`
+    /// 为无限制档。随 selector_state 持久化，重连时按会话恢复；老数据缺
+    /// 该字段时按标准档处理。
+    #[serde(default)]
+    pub codeg_mode_id: Option<String>,
 }
 
 impl ConversationSelection {

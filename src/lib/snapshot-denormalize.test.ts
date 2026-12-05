@@ -29,6 +29,17 @@ function baseSnapshot(
   }
 }
 
+describe("denormalizeSnapshot — codeg_mode_id", () => {
+  it("carries a codeg-owned session mode through, defaulting to null", () => {
+    expect(
+      denormalizeSnapshot(baseSnapshot({ codeg_mode_id: "unrestricted" }))
+        .codegModeId
+    ).toBe("unrestricted")
+    // 旧服务端没有该字段：按标准模式处理。
+    expect(denormalizeSnapshot(baseSnapshot()).codegModeId).toBeNull()
+  })
+})
+
 describe("denormalizeSnapshot — active_delegations", () => {
   it("carries active_delegations through to the patch", () => {
     const patch = denormalizeSnapshot(

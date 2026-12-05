@@ -60,6 +60,7 @@ pub(crate) fn selection_snapshot(s: &SessionState) -> ConversationSelection {
             .as_deref()
             .map(crate::acp::connection::current_config_option_values)
             .unwrap_or_default(),
+        codeg_mode_id: s.codeg_mode_id.clone(),
     }
 }
 
@@ -114,6 +115,7 @@ impl SelectionPersister {
         emitter: &EventEmitter,
         row_id: i32,
         stored_composer_mode_id: Option<String>,
+        stored_codeg_mode_id: Option<String>,
     ) -> Result<(), AcpError> {
         {
             let mut owners = self.owners.lock().await;
@@ -125,6 +127,8 @@ impl SelectionPersister {
                 if s.conversation_id.is_none() {
                     s.selection_conversation_id = Some(row_id);
                 }
+                // 会话的 Codeg 模式随行恢复；draft 的首次连接保持原值。
+                s.codeg_mode_id = stored_codeg_mode_id;
             }
             owners.insert(row_id, conn_id.to_string());
         }
@@ -368,7 +372,7 @@ mod tests {
         p.install_db(db.conn.clone());
 
         let a = ready_state("A", "a");
-        p.bind("A", &a, &emitter(), id, None).await.unwrap();
+        p.bind("A", &a, &emitter(), id, None, None).await.unwrap();
         let stored = conversation_service::get_selector_state(&db.conn, id)
             .await
             .unwrap()
@@ -377,7 +381,7 @@ mod tests {
 
         // A newer connection binds; the retiring one can no longer write.
         let b = ready_state("B", "b");
-        p.bind("B", &b, &emitter(), id, None).await.unwrap();
+        p.bind("B", &b, &emitter(), id, None, None).await.unwrap();
         a.write().await.apply_event(&AcpEvent::ModeChanged {
             mode_id: "a".into(),
         });
@@ -398,7 +402,7 @@ mod tests {
         let p = SelectionPersister::default();
         p.install_db(db.conn.clone());
         let a = ready_state("A", "a");
-        p.bind("A", &a, &emitter(), id, None).await.unwrap();
+        p.bind("A", &a, &emitter(), id, None, None).await.unwrap();
         // A new establishment starts (resume / fork): its defaults are
         // transitional.
         a.write().await.apply_event(&AcpEvent::SessionStarted {
@@ -430,7 +434,7 @@ mod tests {
         p.install_db(db.conn.clone());
         let a = ready_state("A", "a");
         let em = emitter();
-        p.bind("A", &a, &em, id, None).await.unwrap();
+        p.bind("A", &a, &em, id, None, None).await.unwrap();
         assert!(set_composer_mode("A", &a, &em, Some("b".into()), false)
             .await
             .unwrap());
@@ -482,7 +486,7 @@ mod tests {
         p.install_db(db.conn.clone());
         let a = ready_state("A", "a");
         let em = emitter();
-        p.bind("A", &a, &em, id, None).await.unwrap();
+        p.bind("A", &a, &em, id, None, None).await.unwrap();
         set_composer_mode("A", &a, &em, Some("b".into()), false)
             .await
             .unwrap();
@@ -495,7 +499,7 @@ mod tests {
         assert!(set_composer_mode("A", &a, &em, Some("a".into()), false)
             .await
             .is_err());
-        assert!(p.bind("A", &a, &em, id, None).await.is_err());
+        assert!(p.bind("A", &a, &em, id, None, None).await.is_err());
         assert!(!p.owns(id, "A").await);
     }
 }

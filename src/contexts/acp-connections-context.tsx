@@ -41,6 +41,7 @@ import {
   acpSetMode,
   acpSetConfigOption,
   acpSetComposerMode,
+  acpSetCodegMode,
   acpGoalControl,
   acpCancel,
   acpRespondPermission,
@@ -371,6 +372,11 @@ export interface ConnectionState {
    * Absent / `null` when there is none.
    */
   composerModeId?: string | null
+  /**
+   * Codeg 自有会话模式（`null` 标准档，其余见 `CODEG_MODE_IDS`）。随会话的
+   * `selector_state` 持久化，快照带回；切换只影响本地连接，不发给 agent。
+   */
+  codegModeId?: string | null
   /**
    * True while a draft's first send is being admitted (`beginFirstSend` →
    * `releaseFirstSend`): the surfaces disable the mode / option selectors so
@@ -892,6 +898,11 @@ type Action =
       type: "COMPOSER_MODE_CHANGED"
       contextKey: string
       modeId: string | null
+    }
+  | {
+      type: "CODEG_MODE_CHANGED"
+      contextKey: string
+      codegModeId: string | null
     }
   | { type: "SELECTORS_LOCKED"; contextKey: string; locked: boolean }
   | {
@@ -2465,6 +2476,7 @@ function connectionsReducer(
         selectorsReady: mergedSelectorsReady,
         // Current state like `status`: the backend's recorded composer pick.
         composerModeId: action.patch.composerModeId,
+        codegModeId: action.patch.codegModeId,
         supportsFork: mergedSupportsFork,
         supportsRewind: mergedSupportsRewind,
         hasPrompted: mergedHasPrompted,
@@ -3273,6 +3285,15 @@ function connectionsReducer(
       return next
     }
 
+    case "CODEG_MODE_CHANGED": {
+      const conn = state.get(action.contextKey)
+      if (!conn) return state
+      if ((conn.codegModeId ?? null) === action.codegModeId) return state
+      const next = new Map(state)
+      next.set(action.contextKey, { ...conn, codegModeId: action.codegModeId })
+      return next
+    }
+
     case "SELECTORS_LOCKED": {
       const conn = state.get(action.contextKey)
       if (!conn) return state
@@ -3836,6 +3857,9 @@ export interface AcpActionsValue {
     modeId: string | null,
     opts?: { initial?: boolean }
   ): Promise<boolean>
+  /** 切换 Codeg 自有会话模式（乐观更新，失败回滚）。只影响本地连接，
+   *  不向 agent 发请求；后端随会话行持久化。 */
+  setCodegMode(contextKey: string, codegModeId: string | null): Promise<void>
   /** Lock the selectors at `contextKey` for a draft's first send. Returns
    *  the token `releaseFirstSend` needs. */
   beginFirstSend(contextKey: string): number
@@ -8947,6 +8971,34 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
     [dispatch]
   )
 
+  // Codeg 自有会话模式：乐观更新连接状态，后端拒绝/失败时回滚到原值。
+  const setCodegMode = useCallback(
+    async (contextKey: string, codegModeId: string | null): Promise<void> => {
+      const conn = storeRef.current.connections.get(contextKey)
+      if (!conn) return
+      const previous = conn.codegModeId ?? null
+      dispatch({ type: "CODEG_MODE_CHANGED", contextKey, codegModeId })
+      lastActivityRef.current.set(contextKey, Date.now())
+      try {
+        await acpSetCodegMode(conn.connectionId, codegModeId)
+      } catch (e) {
+        const cur = storeRef.current.connections.get(contextKey)
+        if (
+          cur?.connectionId === conn.connectionId &&
+          (cur.codegModeId ?? null) === codegModeId
+        ) {
+          dispatch({
+            type: "CODEG_MODE_CHANGED",
+            contextKey,
+            codegModeId: previous,
+          })
+        }
+        throw e
+      }
+    },
+    [dispatch]
+  )
+
   // First-send locks by contextKey (survives a canvas card replacement).
   const firstSendTokenRef = useRef(new Map<string, number>())
   const firstSendSeqRef = useRef(0)
@@ -9243,6 +9295,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
       setMode,
       setConfigOption,
       setComposerMode,
+      setCodegMode,
       beginFirstSend,
       releaseFirstSend,
       cancel,
@@ -9268,6 +9321,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
     }),
     [
       setComposerMode,
+      setCodegMode,
       beginFirstSend,
       releaseFirstSend,
       connect,

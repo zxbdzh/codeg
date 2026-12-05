@@ -46,6 +46,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { cn, copyTextFromMenu } from "@/lib/utils"
+import { CODEG_MODE_IDS, toStoredCodegMode } from "@/lib/codeg-modes"
 import { useShortcutSettings } from "@/hooks/use-shortcut-settings"
 import { imageFilesFromClipboardApi } from "@/lib/clipboard-images"
 import { toErrorMessage } from "@/lib/app-error"
@@ -89,6 +90,7 @@ import { ComposerConnectionStatus } from "@/components/chat/composer-connection-
 import { SessionSettingsPicker } from "@/components/chat/session-settings-picker"
 import {
   buildSessionSettings,
+  type SessionChoiceSetting,
   type SessionSettingTarget,
 } from "@/lib/session-settings"
 import { useAgentSkills } from "@/hooks/use-agent-skills"
@@ -218,6 +220,10 @@ interface MessageInputProps {
   selectedModeId?: string | null
   onModeChange?: (modeId: string) => void
   onConfigOptionChange?: (configId: string, valueId: string) => void
+  /** Codeg 自有会话模式：`null` 标准档，其余为 `CODEG_MODE_IDS` 里的档位。
+   *  仅当传入 `onCodegModeChange` 时，设置列表才出现这一项。 */
+  codegModeId?: string | null
+  onCodegModeChange?: (codegModeId: string | null) => void
   agentType?: AgentType | null
   availableCommands?: AvailableCommandInfo[] | null
   /**
@@ -352,6 +358,8 @@ export function MessageInput({
   selectedModeId,
   onModeChange,
   onConfigOptionChange,
+  codegModeId,
+  onCodegModeChange,
   agentType,
   availableCommands,
   promptSuggestion,
@@ -1068,7 +1076,12 @@ export function MessageInput({
   const showConfigLoading = configOptionsLoading && !hasConfigOptions
   const showSelectorsLoading = showConfigLoading || showModeLoading
   const hasAnySelector =
-    hasConfigOptions || showModeSelector || showSelectorsLoading
+    hasConfigOptions ||
+    showModeSelector ||
+    showSelectorsLoading ||
+    // Codeg 自有会话模式本身就是一项选择器：agent 没有模型/模式设置时
+    // 也要露出入口，否则用户无法切换 Codeg 会话模式。
+    Boolean(onCodegModeChange)
   const hasFolderBranchPicker = useConversationFolderBranchPickerVisible(
     attachmentTabId,
     folderPickerOverride
@@ -2102,28 +2115,66 @@ export function MessageInput({
   // The agent's settings — its config options, or the legacy mode list for an
   // agent that publishes none (the two never show together, see
   // `showModeSelector`) — as the one ordered list the settings chip edits.
-  const sessionSettings = useMemo(
-    () =>
-      buildSessionSettings({
-        configOptions: availableConfigOptions,
-        modes: showModeSelector ? availableModes : [],
-        currentModeId: showModeSelector ? effectiveModeId : null,
-        modeTitle: t("modeLabel"),
-      }),
-    [
-      availableConfigOptions,
-      showModeSelector,
-      availableModes,
-      effectiveModeId,
-      t,
-    ]
-  )
+  const sessionSettings = useMemo(() => {
+    const settings = buildSessionSettings({
+      configOptions: availableConfigOptions,
+      modes: showModeSelector ? availableModes : [],
+      currentModeId: showModeSelector ? effectiveModeId : null,
+      modeTitle: t("modeLabel"),
+    })
+    // Codeg 自有会话模式：仅在调用方接入了切换回调时出现。放在最前——
+    // 它作用于整个会话，比 agent 自身的模型/模式更像"会话设置"。
+    if (!onCodegModeChange) return settings
+    // 档位名称按 id 从 i18n 取；未知 id 回退标准档，与后端 normalize 一致。
+    const modeLabel = (id: string) =>
+      id === "unrestricted"
+        ? t("codegModeUnrestricted")
+        : t("codegModeStandard")
+    const currentMode = codegModeId ?? "standard"
+    const codegSetting: SessionChoiceSetting = {
+      key: "codeg-mode",
+      target: { type: "codegMode" },
+      title: t("codegModeLabel"),
+      description: t("codegModeDescription"),
+      kind: "segmented",
+      isModel: false,
+      currentValue: currentMode,
+      currentLabel: modeLabel(currentMode),
+      currentDescription: null,
+      groups: [
+        {
+          key: "__codeg_mode__",
+          name: null,
+          options: CODEG_MODE_IDS.map((id) => ({
+            value: id,
+            name: modeLabel(id),
+            description: null,
+          })),
+        },
+      ],
+      recommendedValue: null,
+      searchable: false,
+      effortRanges: null,
+      summary: currentMode === "standard" ? null : modeLabel(currentMode),
+    }
+    return [codegSetting, ...settings]
+  }, [
+    availableConfigOptions,
+    showModeSelector,
+    availableModes,
+    effectiveModeId,
+    t,
+    codegModeId,
+    onCodegModeChange,
+  ])
   const handleSessionSettingChange = useCallback(
     (target: SessionSettingTarget, value: string) => {
       if (target.type === "mode") handleModeSelect(value)
+      else if (target.type === "codegMode")
+        onCodegModeChange?.(toStoredCodegMode(value))
       else onConfigOptionChange?.(target.configId, value)
     },
-    [handleModeSelect, onConfigOptionChange]
+    [handleModeSelect, onConfigOptionChange, onCodegModeChange]
   )
 
   const handleUsePromptSuggestion = useCallback(() => {

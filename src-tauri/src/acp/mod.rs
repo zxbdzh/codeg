@@ -8,6 +8,7 @@ pub mod background_watch;
 pub mod binary_cache;
 pub mod chat_authoring;
 pub mod claude_model_picker;
+pub mod codeg_mode;
 pub mod codex_catalog_commit;
 pub mod codex_catalog_refresh;
 pub mod codex_catalog_source;

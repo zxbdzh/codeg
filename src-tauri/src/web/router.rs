@@ -1467,6 +1467,10 @@ pub fn build_router_with_srn(
         .route("/acp_preflight", post(handlers::acp::acp_preflight))
         .route("/acp_set_mode", post(handlers::acp::acp_set_mode))
         .route(
+            "/acp_set_codeg_mode",
+            post(handlers::acp::acp_set_codeg_mode),
+        )
+        .route(
             "/acp_set_config_option",
             post(handlers::acp::acp_set_config_option),
         )

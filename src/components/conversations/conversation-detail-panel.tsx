@@ -1964,6 +1964,16 @@ const ConversationTabView = memo(function ConversationTabView({
     [effectiveModes, isDraftForDefaults, selectedAgent]
   )
 
+  // Codeg 自有会话模式的切换：连接未就绪时忽略，失败只记日志（连接状态已回滚）。
+  const handleCodegModeChange = useCallback((codegModeId: string | null) => {
+    if (connRef.current.selectorsLocked) return
+    const current = connRef.current
+    if (!current.connectionId) return
+    void current.setCodegMode(codegModeId).catch((e: unknown) => {
+      console.error("[ConversationTabView] setCodegMode:", e)
+    })
+  }, [])
+
   const handleAnswerQuestion = useCallback(
     (answer: string) => {
       if (connStatus !== "connected") return
@@ -2658,6 +2668,8 @@ const ConversationTabView = memo(function ConversationTabView({
       selectedModeId={selectedModeId}
       onModeChange={handleModeChange}
       onConfigOptionChange={handleConfigOptionChange}
+      codegModeId={conn.codegModeId ?? null}
+      onCodegModeChange={handleCodegModeChange}
       agentType={selectedAgent}
       availableCommands={connectionCommands}
       // The previous agent's prediction is no use to the one just picked.
@@ -2799,6 +2811,8 @@ const ConversationTabView = memo(function ConversationTabView({
                 selectedModeId={selectedModeId}
                 onModeChange={handleModeChange}
                 onConfigOptionChange={handleConfigOptionChange}
+                codegModeId={conn.codegModeId ?? null}
+                onCodegModeChange={handleCodegModeChange}
                 agentType={selectedAgent}
                 availableCommands={connectionCommands}
                 attachmentTabId={tabId}

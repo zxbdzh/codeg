@@ -2434,6 +2434,25 @@ impl ConnectionManager {
             .map_err(|_| AcpError::ProcessExited)
     }
 
+    /// 设置 Codeg 自有会话模式（`None` 为标准档，其余见 `acp::codeg_mode`）。
+    /// 只改本地连接状态与会话行，不向 agent 发任何请求；重连时由
+    /// `ConversationSelection` 回读。
+    pub async fn set_codeg_mode(
+        &self,
+        conn_id: &str,
+        codeg_mode_id: Option<String>,
+    ) -> Result<(), AcpError> {
+        self.ensure_writable_connection(conn_id).await?;
+        let (state, emitter) = self
+            .get_state_and_emitter(conn_id)
+            .await
+            .ok_or_else(|| AcpError::ConnectionNotFound(conn_id.into()))?;
+        // 未知档位按标准档落库：脏数据不能变成自动放行。
+        state.write().await.codeg_mode_id = crate::acp::codeg_mode::normalize(codeg_mode_id);
+        self.selection.persist(conn_id, &state, Some(&emitter)).await;
+        Ok(())
+    }
+
     /// [`Self::set_mode`], then wait for the agent's answer to this request —
     /// see [`SetterOutcome`] for why the broadcasts cannot stand in for it.
     /// Unbounded: the caller sets the deadline. A connection that ends before
@@ -4249,6 +4268,7 @@ impl ConnectionManager {
         conn_id: &str,
         row_id: i32,
         stored_composer_mode_id: Option<String>,
+        stored_codeg_mode_id: Option<String>,
     ) -> Result<(), AcpError> {
         let (state, emitter) = self
             .get_state_and_emitter(conn_id)
@@ -4262,7 +4282,14 @@ impl ConnectionManager {
             }
         }
         self.selection
-            .bind(conn_id, &state, &emitter, row_id, stored_composer_mode_id)
+            .bind(
+                conn_id,
+                &state,
+                &emitter,
+                row_id,
+                stored_composer_mode_id,
+                stored_codeg_mode_id,
+            )
             .await
     }
 

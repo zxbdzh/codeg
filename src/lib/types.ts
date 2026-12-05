@@ -6728,6 +6728,8 @@ export interface LiveSessionSnapshot {
   native_steering_available?: boolean
   modes: SessionModeStateInfo | null
   current_mode: string | null
+  /** Codeg 自有会话模式（`null` 标准档，其余见 `CODEG_MODE_IDS`）。缺省视为标准。 */
+  codeg_mode_id?: string | null
   config_options: SessionConfigOptionInfo[] | null
   prompt_capabilities: PromptCapabilitiesInfo | null
   usage: SessionUsageUpdateInfo | null

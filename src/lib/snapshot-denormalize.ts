@@ -84,6 +84,8 @@ export interface SnapshotPatch {
   selectorsReady: boolean
   /** The composer's pending mode pick on this connection, or `null`. */
   composerModeId: string | null
+  /** Codeg 自有会话模式（`null` 标准档，其余见 `CODEG_MODE_IDS`）。 */
+  codegModeId: string | null
   supportsFork: boolean
   supportsRewind: boolean
   /** Whether the running session is on stale (launch-time) config — recovered
@@ -195,6 +197,7 @@ export function denormalizeSnapshot(wire: LiveSessionSnapshot): SnapshotPatch {
     promptCapabilities: wire.prompt_capabilities ?? DEFAULT_PROMPT_CAPS,
     selectorsReady: wire.selectors_ready,
     composerModeId: wire.composer_mode_id ?? null,
+    codegModeId: wire.codeg_mode_id ?? null,
     supportsFork: wire.fork_supported,
     supportsRewind: wire.rewind_supported ?? false,
     configStale: wire.config_stale ?? false,

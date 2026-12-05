@@ -281,6 +281,10 @@ pub struct SessionState {
     pub working_dir: Option<PathBuf>,
     pub owner_window_label: String,
     pub folder_id: Option<i32>,
+    /// Codeg 自有会话模式（见 `ConversationSelection::codeg_mode_id`）：
+    /// 取值决定是否自动放行权限、是否在每条 prompt 末尾追加行为指令，
+    /// 档位定义见 `acp::codeg_mode::CODEG_MODES`。`None` 为标准档。
+    pub codeg_mode_id: Option<String>,
 
     // 状态
     pub status: ConnectionStatus,
@@ -1040,6 +1044,7 @@ impl SessionState {
             working_dir,
             owner_window_label,
             folder_id,
+            codeg_mode_id: None,
             status: ConnectionStatus::Connecting,
             live_message: None,
             active_tool_calls: BTreeMap::new(),
@@ -2894,6 +2899,7 @@ impl SessionState {
             native_steering_available: self.native_steering_available,
             modes: self.modes.clone(),
             current_mode: self.current_mode.clone(),
+            codeg_mode_id: self.codeg_mode_id.clone(),
             config_options: self.config_options.clone(),
             prompt_capabilities: self.prompt_capabilities.clone(),
             usage: self.usage.clone(),
@@ -3114,6 +3120,10 @@ pub struct LiveSessionSnapshot {
     pub native_steering_available: bool,
     pub modes: Option<SessionModeStateInfo>,
     pub current_mode: Option<String>,
+    /// Codeg 自有会话模式（见 `SessionState.codeg_mode_id`）。缺省表示标准模式，
+    /// 因此省略以保持旧快照的 wire 形状。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codeg_mode_id: Option<String>,
     pub config_options: Option<Vec<SessionConfigOptionInfo>>,
     pub prompt_capabilities: Option<PromptCapabilitiesInfo>,
     pub usage: Option<UsageInfo>,

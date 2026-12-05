@@ -43,6 +43,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::acp::agent_mentions::{append_agent_routes, append_assistant_routes};
 use crate::acp::background_watch;
+use crate::acp::codeg_mode;
 use crate::acp::cursor_ext::{
     CursorAskQuestionRequest, CursorCreatePlanRequest, CursorGenerateImageRequest,
     CursorTaskRequest, CursorUpdateTodosRequest,
@@ -8929,6 +8930,11 @@ async fn run_connection(
         );
     }
     let file_system_runtime = Arc::new(FileSystemRuntime::with_policy(fs_policy));
+    // 无限制模式用的另一套策略：读写都不设根。两个 runtime 都留着，
+    // 请求到来时按当前会话模式选，这样运行中切换模式也能立刻生效。
+    let unrestricted_fs_runtime = Arc::new(FileSystemRuntime::with_policy(
+        FsAccessPolicy::unrestricted(),
+    ));
 
     let conn_id = connection_id.clone();
     let emitter_clone = emitter.clone();
@@ -9081,6 +9087,22 @@ async fn run_connection(
                         Ok(()) => return Ok(()),
                         Err(responder) => responder,
                     };
+                    // Codeg 会话模式：codeg 自有工具已在上方放行，提问请求也已桥接
+                    // 成问题卡片；开了「自动放行」的档位在这里直接选允许项，
+                    // 不再弹审批卡片。没有允许项时回退正常流程，避免把只能
+                    // 拒绝的请求硬答成允许。
+                    let auto_allow = codeg_mode::is_unrestricted(
+                        state_inner.read().await.codeg_mode_id.as_deref(),
+                    );
+                    if auto_allow {
+                        if let Some(option_id) = auto_allow_option(&req) {
+                            let outcome = RequestPermissionOutcome::Selected(
+                                SelectedPermissionOutcome::new(option_id),
+                            );
+                            let _ = responder.respond(RequestPermissionResponse::new(outcome));
+                            return Ok(());
+                        }
+                    }
                     handle_permission_request(
                         &cx,
                         &state_inner,
@@ -9100,12 +9122,21 @@ async fn run_connection(
         .on_receive_request(
             {
                 let runtime = file_system_runtime.clone();
+                let unrestricted_runtime = unrestricted_fs_runtime.clone();
+                let mode_state = Arc::clone(&state);
                 async move |req: ReadTextFileRequest,
                             responder: Responder<ReadTextFileResponse>,
                             _cx: ConnectionTo<Agent>| {
                     if !host_tools.hosts_channels() {
                         return refuse_unadvertised_channel(responder, "fs/read_text_file");
                     }
+                    // 无限制模式取消读围栏；标准档仍走连接建立的策略。
+                    let mode_id = mode_state.read().await.codeg_mode_id.clone();
+                    let runtime = if codeg_mode::is_unrestricted(mode_id.as_deref()) {
+                        unrestricted_runtime.clone()
+                    } else {
+                        runtime.clone()
+                    };
                     respond_file_system_request(responder, runtime.read_text_file(req).await)?;
                     Ok(())
                 }
@@ -9115,12 +9146,21 @@ async fn run_connection(
         .on_receive_request(
             {
                 let runtime = file_system_runtime.clone();
+                let unrestricted_runtime = unrestricted_fs_runtime.clone();
+                let mode_state = Arc::clone(&state);
                 async move |req: WriteTextFileRequest,
                             responder: Responder<WriteTextFileResponse>,
                             _cx: ConnectionTo<Agent>| {
                     if !host_tools.hosts_channels() {
                         return refuse_unadvertised_channel(responder, "fs/write_text_file");
                     }
+                    // 无限制模式取消写围栏；标准档仍走连接建立的策略。
+                    let mode_id = mode_state.read().await.codeg_mode_id.clone();
+                    let runtime = if codeg_mode::is_unrestricted(mode_id.as_deref()) {
+                        unrestricted_runtime.clone()
+                    } else {
+                        runtime.clone()
+                    };
                     respond_file_system_request(responder, runtime.write_text_file(req).await)?;
                     Ok(())
                 }
@@ -12109,6 +12149,20 @@ async fn claim_minimax_gated_tool_call_id(
     }
 }
 
+/// 开了自动放行的会话模式下，选哪一个选项：优先一次性允许，其次永久允许；
+/// 只有拒绝项时返回 `None`，让请求回退到正常审批卡片。
+fn auto_allow_option(req: &RequestPermissionRequest) -> Option<String> {
+    req.options
+        .iter()
+        .find(|o| o.kind == PermissionOptionKind::AllowOnce)
+        .or_else(|| {
+            req.options
+                .iter()
+                .find(|o| o.kind == PermissionOptionKind::AllowAlways)
+        })
+        .map(|o| o.option_id.to_string())
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn handle_permission_request(
     cx: &ConnectionTo<Agent>,
@@ -14209,6 +14263,8 @@ async fn handle_fork_or_exit(
         mode_id: inherited_mode_id.clone(),
         composer_mode_id: state.read().await.composer_mode_id.clone(),
         config_values: inherited_config_values.clone(),
+        // fork 出的子会话沿用父会话的 Codeg 模式档位。
+        codeg_mode_id: state.read().await.codeg_mode_id.clone(),
     };
     let _ = fork_info
         .reply
@@ -16225,7 +16281,24 @@ async fn run_conversation_loop(
                 // Keep the user's blocks pristine through ledgering, previews,
                 // and cross-client broadcast. Only the final agent-bound prompt
                 // receives the machine routing block derived from agent badges.
-                let delegation_enabled = state.read().await.delegation_enabled;
+                let (delegation_enabled, mode_instruction) = {
+                    let s = state.read().await;
+                    (
+                        s.delegation_enabled,
+                        // 档位表定义是否注入行为指令；standard 档为 None。
+                        codeg_mode::find(s.codeg_mode_id.as_deref())
+                            .and_then(|mode| mode.instruction),
+                    )
+                };
+                let mut internal_suffix = internal_suffix;
+                if let Some(instruction) = mode_instruction {
+                    // 「行为放开」类档位：在每条 prompt 末尾追加行为约束帧。它走
+                    // internal_suffix —— 不写入 transcript、不参与标题，
+                    // 因此不会污染用户可见的对话记录。
+                    internal_suffix.push(PromptInputBlock::Text {
+                        text: instruction.to_string(),
+                    });
+                }
                 let prompt_blocks = prepare_agent_bound_prompt(
                     agent_type,
                     blocks,
@@ -34038,6 +34111,23 @@ mod tests {
             ),
             agent_client_protocol::schema::v1::PermissionOption::new("reject", "No", PermissionOptionKind::RejectOnce),
         ]
+    }
+
+    #[test]
+    fn auto_allow_option_picks_allow_once_and_none_without_an_allow() {
+        let req = claude_mcp_permission_request("Bash", claude_permission_options());
+        assert_eq!(auto_allow_option(&req).as_deref(), Some("allow-once"));
+
+        // 只有拒绝项时不能把请求硬答成允许，必须回退到正常审批卡片。
+        let req = claude_mcp_permission_request(
+            "Bash",
+            vec![agent_client_protocol::schema::v1::PermissionOption::new(
+                "reject",
+                "No",
+                PermissionOptionKind::RejectOnce,
+            )],
+        );
+        assert_eq!(auto_allow_option(&req), None);
     }
 
     #[test]

@@ -80,6 +80,8 @@ export interface UseConnectionReturn {
   /** The composer's pending mode pick recorded on this connection (see
    *  `ConnectionState.composerModeId`), or `null`. */
   composerModeId: string | null
+  /** Codeg 自有会话模式（`null` 标准档，其余见 `CODEG_MODE_IDS`）。 */
+  codegModeId: string | null
   /** True while a draft's first send is being admitted: selectors disabled. */
   selectorsLocked: boolean
   hasCachedSelectors: boolean
@@ -181,6 +183,7 @@ export interface UseConnectionReturn {
     modeId: string | null,
     opts?: { initial?: boolean }
   ) => Promise<boolean>
+  setCodegMode: (codegModeId: string | null) => Promise<void>
   beginFirstSend: () => number
   releaseFirstSend: (token: number) => void
   cancel: () => Promise<void>
@@ -315,6 +318,7 @@ export function useConnection(contextKey: string): UseConnectionReturn {
   const supportsRewind = connection?.supportsRewind ?? false
   const selectorsReady = connection?.selectorsReady ?? false
   const composerModeId = connection?.composerModeId ?? null
+  const codegModeId = connection?.codegModeId ?? null
   const selectorsLocked = connection?.selectorsLocked ?? false
   const sessionId = connection?.sessionId ?? null
   const cached = connection?.agentType
@@ -409,6 +413,12 @@ export function useConnection(contextKey: string): UseConnectionReturn {
     [actions, contextKey]
   )
 
+  const setCodegMode = useCallback(
+    (codegModeId: string | null) =>
+      actions.setCodegMode(contextKey, codegModeId),
+    [actions, contextKey]
+  )
+
   const beginFirstSend = useCallback(
     () => actions.beginFirstSend(contextKey),
     [actions, contextKey]
@@ -458,6 +468,7 @@ export function useConnection(contextKey: string): UseConnectionReturn {
       supportsRewind,
       selectorsReady,
       composerModeId,
+      codegModeId,
       selectorsLocked,
       hasCachedSelectors,
       sessionId,
@@ -495,6 +506,7 @@ export function useConnection(contextKey: string): UseConnectionReturn {
       setMode,
       setConfigOption,
       setComposerMode,
+      setCodegMode,
       beginFirstSend,
       releaseFirstSend,
       cancel,
@@ -512,6 +524,7 @@ export function useConnection(contextKey: string): UseConnectionReturn {
       supportsRewind,
       selectorsReady,
       composerModeId,
+      codegModeId,
       selectorsLocked,
       hasCachedSelectors,
       sessionId,
@@ -549,6 +562,7 @@ export function useConnection(contextKey: string): UseConnectionReturn {
       setMode,
       setConfigOption,
       setComposerMode,
+      setCodegMode,
       beginFirstSend,
       releaseFirstSend,
       cancel,

@@ -198,7 +198,8 @@ export function AgentConfigSection({
           loadingLabel={null}
           onChange={(target, value) => {
             if (target.type === "mode") onModeChange(value)
-            else onConfigChange(target.configId, value)
+            else if (target.type === "config")
+              onConfigChange(target.configId, value)
           }}
         />
       </div>

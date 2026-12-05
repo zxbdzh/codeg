@@ -2232,6 +2232,7 @@ mod tauri_app {
                 acp_commands::acp_connect,
                 acp_commands::acp_prompt,
                 acp_commands::acp_set_mode,
+                acp_commands::acp_set_codeg_mode,
                 acp_commands::acp_set_config_option,
                 acp_commands::acp_set_composer_mode,
                 acp_commands::acp_goal_control,

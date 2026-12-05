@@ -134,6 +134,13 @@ export async function acpSetMode(
   return invoke("acp_set_mode", { connectionId, modeId })
 }
 
+export async function acpSetCodegMode(
+  connectionId: string,
+  codegModeId: string | null
+): Promise<void> {
+  return invoke("acp_set_codeg_mode", { connectionId, codegModeId })
+}
+
 export async function acpSetConfigOption(
   connectionId: string,
   configId: string,

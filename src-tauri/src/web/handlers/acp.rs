@@ -465,6 +465,27 @@ pub async fn acp_set_mode(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AcpSetCodegModeParams {
+    pub connection_id: String,
+    /// `None` / 缺省 = 标准档；其余取值见 `acp::codeg_mode::CODEG_MODES`。
+    #[serde(default)]
+    pub codeg_mode_id: Option<String>,
+}
+
+pub async fn acp_set_codeg_mode(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(params): Json<AcpSetCodegModeParams>,
+) -> Result<Json<()>, AppCommandError> {
+    let manager = &state.connection_manager;
+    manager
+        .set_codeg_mode(&params.connection_id, params.codeg_mode_id)
+        .await
+        .map_err(|e| AppCommandError::task_execution_failed(e.to_string()))?;
+    Ok(Json(()))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AcpSetConfigOptionParams {
     pub connection_id: String,
     pub config_id: String,

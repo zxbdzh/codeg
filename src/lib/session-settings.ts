@@ -20,10 +20,12 @@ export const SESSION_SETTING_SEARCH_THRESHOLD = 8
  *  is the model picker, which is always a list. */
 export const SESSION_SETTING_SEGMENTED_MAX = 8
 
-/** Where a picked value goes: a config option by id, or the legacy mode. */
+/** Where a picked value goes: a config option by id, the legacy mode, or
+ *  Codeg's own session mode (see `CODEG_MODE_IDS`). */
 export type SessionSettingTarget =
   | { type: "config"; configId: string }
   | { type: "mode" }
+  | { type: "codegMode" }
 
 interface SessionSettingBase {
   /** Stable React key, unique across the list. */

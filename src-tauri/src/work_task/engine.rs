@@ -1783,9 +1783,10 @@ impl TaskEngine {
             // Persist this connection's selection onto the row from now on
             // (idempotent for a reused connection that already owns it).
             let composer = resume_selection.as_ref().and_then(|s| s.composer_mode_id.clone());
+            let codeg_mode = resume_selection.as_ref().and_then(|s| s.codeg_mode_id.clone());
             if let Err(e) = self
                 .manager
-                .bind_selection_conversation(&conn_id, cid, composer)
+                .bind_selection_conversation(&conn_id, cid, composer, codeg_mode)
                 .await
             {
                 tracing::warn!(
