@@ -48,6 +48,14 @@ vi.mock("@/stores/app-workspace-store", () => {
 vi.mock("@/stores/conversation-runtime-store", () => ({
   getRuntimeSession: () => null,
 }))
+// 标题栏现在通过连接 store 读取会话模式；真实 provider 会拉起整个 ACP
+// 上下文，这些用例只关心菜单/弹窗逻辑，直接给一个空连接。
+vi.mock("@/contexts/acp-connections-context", () => ({
+  useConnectionStore: () => ({
+    getConnection: () => undefined,
+    subscribeKey: () => () => {},
+  }),
+}))
 vi.mock("./session-details-dialog", () => ({
   SessionDetailsDialog: () => null,
 }))
