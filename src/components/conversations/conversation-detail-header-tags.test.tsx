@@ -15,10 +15,18 @@ const h = vi.hoisted(() => ({
   changeConversationTags: vi.fn(async () => {}),
   createConversationTag: vi.fn(),
   openConversationTagsManager: vi.fn(),
+  codegModeId: null as string | null,
   state: {
     conversations: [] as Partial<DbConversationSummary>[],
     allFolders: [] as Partial<FolderDetail>[],
   },
+}))
+
+vi.mock("@/contexts/acp-connections-context", () => ({
+  useConnectionStore: () => ({
+    getConnection: () => ({ codegModeId: h.codegModeId }),
+    subscribeKey: () => () => {},
+  }),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -101,6 +109,7 @@ function header(conversationId: number | null, folderId = 1) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  h.codegModeId = null
   resetConversationTagsStore()
   const store = useConversationTagsStore.getState()
   for (const t of [tag(1, "bug"), tag(2, "frontend", 1), tag(3, "perf", 7)]) {
@@ -255,5 +264,22 @@ describe("ConversationDetailHeader tags", () => {
     })
     expect(screen.queryByText("frontend")).toBeNull()
     expect(screen.getByRole("button", { name: "Add tags" })).toBeTruthy()
+  })
+
+  it("marks an unrestricted conversation beside its tags", () => {
+    // memo 组件在 props 不变时不会重渲染，所以换模式要重新挂载（真实场景由
+    // 连接 store 的订阅通知触发重渲染）。
+    const first = render(header(1))
+    expect(screen.queryByText("Unrestricted")).toBeNull()
+    first.unmount()
+
+    h.codegModeId = "unrestricted"
+    render(header(1))
+    const badge = screen.getByText("Unrestricted")
+    // 标题行内、标签之后：先看到标题，再是模式标记。
+    expect(
+      screen.getByText("conv").compareDocumentPosition(badge) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0)
   })
 })

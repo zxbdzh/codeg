@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useCallback, useState } from "react"
+import { memo, useCallback, useState, useSyncExternalStore } from "react"
 import {
   ChevronRight,
   Circle,
@@ -63,6 +63,7 @@ import {
 } from "./active-session-details"
 import { SessionDetailsDialog } from "./session-details-dialog"
 import { ConversationHeaderTags } from "./conversation-tag-picker"
+import { useConnectionStore } from "@/contexts/acp-connections-context"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 interface ConversationDetailHeaderProps {
@@ -107,6 +108,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
   const tConv = useTranslations("Folder.conversation")
   const tStatus = useTranslations("Folder.statusLabels")
   const tDetails = useTranslations("Folder.sessionDetails")
+  const tMessageInput = useTranslations("Folder.chat.messageInput")
   const { closeTab, openNewConversationTab } = useTabActions()
   const updateConversationLocal = useAppWorkspaceStore(
     (s) => s.updateConversationLocal
@@ -149,6 +151,17 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
         null)
   )
   const isMobile = useIsMobile()
+  // 无限制模式是会话级状态，存在该 tab 的连接上；用窄订阅只读这一个字段，
+  // 流式 token 变化不会让标题栏重渲染。
+  const connectionStore = useConnectionStore()
+  const codegModeId = useSyncExternalStore(
+    useCallback(
+      (cb) => connectionStore.subscribeKey(tabId, cb),
+      [connectionStore, tabId]
+    ),
+    () => connectionStore.getConnection(tabId)?.codegModeId ?? null,
+    () => null
+  )
 
   const [details, setDetails] = useState<ActiveSessionDetails | null>(null)
   // Snapshot the action target when a dialog OPENS. The header is a SINGLE
@@ -295,6 +308,16 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
               max={isMobile ? 1 : 3}
             />
           </div>
+        ) : null}
+        {/* 无限制模式在标题行常驻一个标记：自动放行权限、取消文件围栏是
+            破坏性行为，用户需要一眼确认当前会话处于哪种模式。 */}
+        {codegModeId === "unrestricted" ? (
+          <span
+            className="inline-flex h-[1.125rem] shrink-0 items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-[0.4375rem] text-[0.6875rem] font-medium leading-none text-amber-700 dark:text-amber-400"
+            title={tMessageInput("codegModeDescription")}
+          >
+            {tMessageInput("codegModeUnrestricted")}
+          </span>
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
