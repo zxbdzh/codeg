@@ -114,6 +114,11 @@ fn updater(
 ) -> tauri_plugin_updater::Result<tauri_plugin_updater::Updater> {
     let quitting = app.clone();
     app.updater_builder()
+        .configure_client(|client| {
+            client
+                .connect_timeout(std::time::Duration::from_secs(4))
+                .read_timeout(std::time::Duration::from_secs(10))
+        })
         .on_before_exit(move || {
             quit.store(true, Ordering::SeqCst);
             // `install` runs on a blocking thread (see `install_and_quit`),
@@ -136,7 +141,7 @@ async fn run_download(
 ) -> Result<(), String> {
     let quit = Arc::new(AtomicBool::new(false));
     let updater = updater(&app, quit.clone()).map_err(|e| e.to_string())?;
-    let update = tokio::time::timeout(CHECK_TIMEOUT, updater.check())
+    let mut update = tokio::time::timeout(CHECK_TIMEOUT, updater.check())
         .await
         // "timed out" is what the frontend's `normalizeAppUpdateError` keys on
         // to report this as a network problem rather than a generic failure.
@@ -145,37 +150,53 @@ async fn run_download(
         // The renderer only enables the button when a check found an update,
         // but a release could vanish between check and click.
         .ok_or_else(|| "No update available".to_string())?;
+    if !update
+        .download_url
+        .as_str()
+        .starts_with(crate::update::routes::RELEASES)
+    {
+        return Err("Unexpected release download URL".into());
+    }
     let version = update.version.clone();
 
     let pe = Arc::new(update_state::ProgressEmitter::new(
         handle.clone(),
         emitter.clone(),
     ));
-    let pe_chunk = pe.clone();
-    let mut downloaded: u64 = 0;
-    let on_chunk = move |chunk_len: usize, content_len: Option<u64>| {
-        downloaded += chunk_len as u64;
-        pe_chunk.downloading(downloaded, content_len);
-    };
+    let mut last = String::new();
+    let mut payload = None;
+    for route in crate::update::routes::routes(update.download_url.as_str()) {
+        update.download_url = route.url.parse().map_err(|_| "Invalid update URL")?;
+        let mut downloaded = 0_u64;
+        let result = update
+            .download(
+                |chunk, total| {
+                    downloaded += chunk as u64;
+                    pe.downloading(downloaded, total);
+                },
+                || {},
+            )
+            .await;
+        route.record(result.is_ok());
+        match result {
+            Ok(bytes) => {
+                payload = Some(bytes);
+                break;
+            }
+            Err(error) => last = error.to_string(),
+        }
+    }
+    // 只有下载和验签可换线。安装或等待重启只发生一次。
+    let bytes = payload.ok_or(last)?;
     if INSTALL_AT_RESTART {
-        // Nothing gets installed until the restart, so there is no
-        // `Installing` phase: the download runs to its end, then the restart
-        // button takes over.
-        let bytes = update
-            .download(on_chunk, || {})
-            .await
-            .map_err(|e| e.to_string())?;
         *staged_install() = Some(StagedInstall {
             update,
             bytes,
             quit,
         });
     } else {
-        let pe_finish = pe.clone();
-        update
-            .download_and_install(on_chunk, move || pe_finish.installing())
-            .await
-            .map_err(|e| e.to_string())?;
+        pe.installing();
+        update.install(bytes).map_err(|e| e.to_string())?;
     }
 
     // The desktop app relaunches itself, so there is no supervisor trial or
