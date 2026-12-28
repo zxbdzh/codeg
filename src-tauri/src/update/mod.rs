@@ -11,6 +11,7 @@
 //! - **Standalone** (no supervisor): the worker re-execs itself.
 
 pub mod install;
+pub(crate) mod routes;
 pub mod runtime;
 pub mod state;
 pub mod verify;

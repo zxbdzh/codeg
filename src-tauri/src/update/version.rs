@@ -29,7 +29,7 @@ pub const RELEASE_DOWNLOAD_BASE: &str =
 static MANIFEST_HTTP_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(5))
         .user_agent(concat!("codeg/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("failed to initialize update manifest client: {e}"))
@@ -42,7 +42,7 @@ static MANIFEST_HTTP_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLoc
 static DOWNLOAD_HTTP_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(8))
-        .read_timeout(Duration::from_secs(120))
+        .read_timeout(Duration::from_secs(10))
         .user_agent(concat!("codeg/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("failed to initialize update download client: {e}"))
@@ -71,8 +71,25 @@ pub struct LatestManifest {
 }
 
 pub async fn fetch_latest_manifest() -> Result<LatestManifest, AppCommandError> {
+    let mut last = None;
+    for route in super::routes::routes(UPDATE_MANIFEST_URL) {
+        match fetch_manifest_from(&route.url).await {
+            Ok(manifest) => {
+                route.record(true);
+                return Ok(manifest);
+            }
+            Err(error) => {
+                route.record(false);
+                last = Some(error);
+            }
+        }
+    }
+    Err(last.unwrap_or_else(|| AppCommandError::network("No update route")))
+}
+
+async fn fetch_manifest_from(url: &str) -> Result<LatestManifest, AppCommandError> {
     let client = manifest_client()?;
-    let response = client.get(UPDATE_MANIFEST_URL).send().await.map_err(|e| {
+    let response = client.get(url).send().await.map_err(|e| {
         AppCommandError::network("Failed to fetch update manifest").with_detail(e.to_string())
     })?;
 
@@ -83,9 +100,15 @@ pub async fn fetch_latest_manifest() -> Result<LatestManifest, AppCommandError> 
         )));
     }
 
-    response.json::<LatestManifest>().await.map_err(|e| {
+    let manifest = response.json::<LatestManifest>().await.map_err(|e| {
         AppCommandError::network("Failed to parse update manifest").with_detail(e.to_string())
-    })
+    })?;
+    if url != UPDATE_MANIFEST_URL
+        && semver::Version::parse(trim_v_prefix(&manifest.version)).is_err()
+    {
+        return Err(AppCommandError::network("Invalid mirrored update version"));
+    }
+    Ok(manifest)
 }
 
 /// 本地扩展版只跟随官方源码；安装官方整包会丢失扩展，必须在后端拦截。

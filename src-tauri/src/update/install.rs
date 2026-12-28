@@ -360,21 +360,35 @@ pub async fn perform_update(
 
     let ext = archive_ext();
     let archive_url = format!("{}/{}{}", version::RELEASE_DOWNLOAD_BASE, asset, ext);
-    let sig_url = format!("{archive_url}.sig");
-
-    // 1. Download archive (with progress) and its detached signature.
-    let archive = download_to_vec(&archive_url, on_progress).await?;
-    let sig_b64 = download_text(&sig_url).await?;
-
-    // 2. Verify before touching anything executable.
-    on_progress(UpdatePhase::Verifying, 0, None);
-    verify::verify_release_signature(&archive, &sig_b64, &manifest.version).map_err(|e| {
-        AppCommandError::new(
-            crate::app_error::AppErrorCode::TaskExecutionFailed,
-            "Update signature verification failed",
-        )
-        .with_detail(e)
-    })?;
+    // 包与签名必须来自同一路径；任一路断流或验签失败都从头重取。
+    let mut verified = None;
+    let mut last = None;
+    for route in super::routes::routes(&archive_url) {
+        let attempt = async {
+            let bytes = download_to_vec(&route.url, on_progress).await?;
+            let sig = download_text(&format!("{}.sig", route.url)).await?;
+            on_progress(UpdatePhase::Verifying, 0, None);
+            verify::verify_release_signature(&bytes, &sig, &manifest.version).map_err(|e| {
+                AppCommandError::new(
+                    crate::app_error::AppErrorCode::TaskExecutionFailed,
+                    "Update signature verification failed",
+                )
+                .with_detail(e)
+            })?;
+            Ok::<_, AppCommandError>(bytes)
+        }
+        .await;
+        route.record(attempt.is_ok());
+        match attempt {
+            Ok(bytes) => {
+                verified = Some(bytes);
+                break;
+            }
+            Err(error) => last = Some(error),
+        }
+    }
+    let archive = verified
+        .ok_or_else(|| last.unwrap_or_else(|| AppCommandError::network("No update route")))?;
 
     // 3. Extract into a scratch dir on the data volume.
     on_progress(UpdatePhase::Extracting, 0, None);
